@@ -11,6 +11,25 @@ export interface NodeDto {
   updatedAt: string;
 }
 
+export interface Ancestor {
+  id: string;
+  name: string;
+  path: string;
+}
+
+export interface ListResponse {
+  parent: NodeDto | null;
+  ancestors: Ancestor[];
+  items: NodeDto[];
+  quota: Quota;
+}
+
+export interface TrashItem extends NodeDto {
+  trashedAt: string;
+  totalSize: number;
+  fileCount: number;
+}
+
 export interface Quota {
   quotaBytes: number;
   usedBytes: number;
@@ -86,8 +105,40 @@ export const api = {
   logout: () => request<null>('/api/v1/auth/logout', { method: 'POST' }),
 
   listNodes: (parentId?: string | null) =>
-    request<{ parent: NodeDto | null; items: NodeDto[]; quota: Quota }>(
+    request<ListResponse>(
       parentId ? `/api/v1/nodes?parentId=${encodeURIComponent(parentId)}` : '/api/v1/nodes',
+    ),
+
+  createFolder: (name: string, parentId: string | null) =>
+    request<NodeDto>('/api/v1/folders', {
+      method: 'POST',
+      body: JSON.stringify({ name, parentId }),
+    }),
+
+  renameNode: (id: string, name: string) =>
+    request<NodeDto>(`/api/v1/nodes/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    }),
+
+  moveNode: (id: string, parentId: string | null) =>
+    request<NodeDto>(`/api/v1/nodes/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ parentId }),
+    }),
+
+  removeNode: (id: string) =>
+    request<null>(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listTrash: () => request<{ items: TrashItem[] }>('/api/v1/trash'),
+
+  restoreNode: (id: string) =>
+    request<NodeDto>(`/api/v1/trash/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+
+  purgeNode: (id: string) =>
+    request<{ freedBytes: number; removedBlobs: number }>(
+      `/api/v1/trash/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
     ),
 
   createUpload: (input: { name: string; size: number; parentId?: string | null; sha256?: string }) =>

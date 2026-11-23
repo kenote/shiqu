@@ -47,3 +47,17 @@ export {
   type UploadDto,
   type UploadErrorCode,
 } from './services/uploads.js';
+
+export {
+  createFolder,
+  moveNode,
+  trashNode,
+  listTrash,
+  restoreNode,
+  purgeNode,
+  getAncestors,
+  NodeError,
+  type NodeErrorCode,
+  type TrashItem,
+  type PurgeResult,
+} from './services/tree.js';

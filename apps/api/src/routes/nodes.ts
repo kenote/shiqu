@@ -1,4 +1,4 @@
-import { getNode, getRootNode, listChildren, reservedUploadBytes } from '@shiqu/core';
+import { getAncestors, getNode, getRootNode, listChildren, reservedUploadBytes } from '@shiqu/core';
 import type { FastifyInstance } from 'fastify';
 import { ApiError, assertUuid } from '../lib/http.js';
 import { requireUser } from '../plugins/auth.js';
@@ -23,10 +23,12 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
     }
 
     const items = await listChildren(ctx.pool, user.id, parent?.id ?? null);
+    const ancestors = parent ? await getAncestors(ctx.pool, user.id, parent.id) : [];
     const reserved = await reservedUploadBytes(ctx.pool, user.id);
 
     return {
       parent,
+      ancestors,
       items,
       quota: {
         quotaBytes: user.quotaBytes,

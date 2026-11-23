@@ -9,7 +9,9 @@
 **M0 完成**：骨架、迁移、`/healthz`、存储自检、compose。
 **M1 完成**：登录会话、分片上传（8MB × 并发 3，IndexedDB 续传）、sha256 去重秒传、
 下载与 `Range`/`206`/`416`/`If-Range`/`ETag`、配额与预留、文件列表与预览。
-下一步 M2：目录树、移动、回收站。
+**M2a 完成**：目录树与面包屑、新建文件夹、重命名/移动（防环、子树路径整体重写）、
+回收站（软删 / 还原 / 彻底删除 + blob 引用回收）、配额回落。
+下一步 M2b：分享链接；之后 M3 WebDAV。
 
 ## 快速开始
 
@@ -49,7 +51,8 @@ pnpm doctor     # 打印配置、磁盘、rename 自检、库延迟、迁移数
 pnpm migrate    # 只跑迁移
 pnpm gc         # 手动清 staging 孤儿
 pnpm typecheck  # 全仓类型检查（会先构建 libs）
-./scripts/smoke.sh   # 端到端冒烟：登录/断点续传/秒传/Range/配额，30 项断言
+./scripts/smoke.sh        # M1：登录/断点续传/秒传/Range/配额，30 项
+./scripts/smoke-tree.sh   # M2：目录/移动/防环/回收站/配额回落，25 项
 ```
 
 ## 已拍板
@@ -80,6 +83,12 @@ shiqu/
 ```
 
 约束：WebDAV 层不得直接 `import 'node:fs'`，只能经 `packages/core`；只有 core 知道 `blobs/`、`staging/` 路径。
+
+存储约定：
+
+- 路径是物化路径 `/a/b/c`，移动靠一次带前缀的 `UPDATE` 整体重写
+- 软删只打 `trashed_at` + `trash_root`，路径保留；唯一索引带 `where trashed_at is null`，所以删掉后能再传同名文件
+- 彻底删除先提交事务、再删 blob 文件：崩了只会留孤儿文件（GC 可收），反过来会丢数据
 
 ## 文档
 
