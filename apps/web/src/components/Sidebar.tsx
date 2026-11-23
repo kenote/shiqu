@@ -2,7 +2,7 @@ import type { Me, Quota } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
 import { CloudIcon, LogoutIcon, ShareIcon, TrashIcon, FolderIcon, DownloadIcon } from './icons.js';
 
-export type SidebarView = 'files' | 'trash' | 'shares';
+export type SidebarView = 'files' | 'trash' | 'shares' | 'downloads';
 
 export default function Sidebar({
   me,
@@ -51,15 +51,9 @@ export default function Sidebar({
           <ShareIcon />
           分享
         </button>
-        <button
-          type="button"
-          disabled
-          title="M4：离线下载"
-          className="flex w-full cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-600"
-        >
+        <button type="button" onClick={() => onView('downloads')} className={item(view === 'downloads')}>
           <DownloadIcon />
           离线下载
-          <span className="ml-auto rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-500">待做</span>
         </button>
       </nav>
 

@@ -103,3 +103,20 @@ export {
   purgeExpiredLocks,
   type DavLock,
 } from './services/locks.js';
+
+export {
+  createDownloadTask,
+  listDownloadTasks,
+  getDownloadTask,
+  listActiveTasks,
+  countRunningTasks,
+  updateTask,
+  replaceTaskFiles,
+  importStagedTree,
+  cleanupTaskStaging,
+  ensureStagingDir,
+  type DownloadTaskDto,
+  type DownloadKind,
+  type DownloadStatus,
+  type DownloadEngine,
+} from './services/downloads.js';

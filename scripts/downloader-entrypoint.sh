@@ -13,9 +13,11 @@ touch "$SESSION"
 /usr/local/bin/egress.sh || echo "[downloader] 出网策略未生效，继续启动（风险见开发文档 §10.1）" >&2
 
 # --seed-time=0：下完即停，不做种（v0.3 决策）
+# --rpc-listen-all=true 是必须的：false 时 aria2 只监听 127.0.0.1，api 容器连不上。
+# 6800 端口没有 publish，只在 backend 内网可达，并带 secret。
 set -- \
   --enable-rpc \
-  --rpc-listen-all=false \
+  --rpc-listen-all=true \
   --rpc-listen-port=6800 \
   --rpc-secret="$ARIA2_RPC_SECRET" \
   --dir="$DOWNLOAD_DIR" \

@@ -180,6 +180,14 @@ quota_code=$(curl -s -b "$COOKIE" -o /dev/null -w '%{http_code}' \
   -d "{\"name\":\"huge.bin\",\"size\":$HUGE}")
 check "超配额 507" "507" "$quota_code"
 
+echo "== 清理 =="
+NODE2=$(printf '%s' "$complete2" | jget "['nodeId']")
+for id in "$NODE_ID" "$NODE2"; do
+  [ -n "$id" ] || continue
+  curl -s -b "$COOKIE" -o /dev/null -X DELETE "$BASE/api/v1/nodes/$id"
+  curl -s -b "$COOKIE" -o /dev/null -X DELETE "$BASE/api/v1/trash/$id"
+done
+
 echo
 echo "通过 $pass 项，失败 $fail 项"
 [ "$fail" -eq 0 ]

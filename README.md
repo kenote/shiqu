@@ -17,7 +17,10 @@
 应用专用密码认证（CLI 管理）、rclone 可挂载读取。
 **M3b 完成**：WebDAV 写入——PUT（新建/覆盖）、MKCOL、MOVE、COPY（含 Depth 0 / 递归）、DELETE（进回收站）、
 PROPPATCH（props jsonb）、LOCK/UNLOCK（30 分钟，真执行：未带 token 的写入返回 423）。
-下一步 M4：离线下载（aria2）。
+**M4 完成**：离线下载——磁力 / BT / http(s) 直链走 aria2，2 秒轮询同步进度，
+完成后自动导入到指定目录（多文件自动建目录），SSE 推送进度，支持暂停/继续/取消、
+并发上限（全局 3 / 单用户 2）、每日任务数上限、重复链接拦截。
+下一步 M5：yt-dlp 视频站 + 缩略图。
 
 **预览**：图片 / 视频 / 音频 / PDF / 纯文本 / Markdown（渲染与源码切换，GFM 表格与任务列表，
 内容经 DOMPurify 清洗后才插入 DOM）。
@@ -65,6 +68,7 @@ pnpm typecheck  # 全仓类型检查（会先构建 libs）
 ./scripts/smoke-share.sh  # M2b：分享/提取码/次数/撤销/过期/删除保护，24 项
 ./scripts/smoke-webdav.sh       # M3a：WebDAV 认证/PROPFIND/GET/Range，21 项
 ./scripts/smoke-webdav-write.sh # M3b：WebDAV 写入/复制/移动/锁，27 项
+./scripts/smoke-downloads.sh    # M4：离线下载/SSRF/并发/SSE，10 项
 ```
 
 ## WebDAV（阶段 A）
@@ -91,6 +95,15 @@ rclone lsd :webdav: \
 - 覆盖写入 = 换 blob：新内容入账、旧 blob 引用减一，节点路径不变
 - `LOCK` 是真执行：锁住后不带 `If: (<token>)` 的 PUT/DELETE/MOVE 返回 423，30 分钟自动过期
 - Windows 资源管理器的 50MB 上限与明文 Basic 限制仍然存在，等上 TLS 后再验收
+
+## 离线下载
+
+`ARIA2_RPC_SECRET` 由 `.env` 提供，api 与 downloader 共用。aria2 的 6800 端口**不 publish**，
+只在 `shiqu_backend` 内网可达，且 RPC 调用带 `token:`。注意 aria2 必须 `--rpc-listen-all=true`
+（`false` 时只监听 127.0.0.1，api 容器连不上）。
+
+出网策略在 `scripts/egress.sh`：只放行公网与 backend 网段。应用层还会拒绝内网地址
+（含 DNS 解析后落在私网的情况）。
 
 ## 已拍板
 

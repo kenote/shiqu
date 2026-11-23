@@ -26,6 +26,12 @@ export interface AppConfig {
   uploadTtlHours: number;
   /** 登录会话有效期（天） */
   sessionTtlDays: number;
+  /** aria2 JSON-RPC 地址（容器内网） */
+  aria2RpcUrl: string;
+  aria2RpcSecret: string;
+  /** 离线下载并发上限 */
+  downloadGlobalLimit: number;
+  downloadUserLimit: number;
   /** 分享提取码的 pepper */
   appSecret: string;
   /** 新用户默认配额（字节） */
@@ -97,6 +103,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     uploadChunkSize: readInt(env, 'UPLOAD_CHUNK_SIZE', 8 * 1024 * 1024, { min: 256 * 1024, max: 64 * 1024 * 1024 }),
     uploadTtlHours: readInt(env, 'UPLOAD_TTL_HOURS', 24, { min: 1, max: 24 * 7 }),
     sessionTtlDays: readInt(env, 'SESSION_TTL_DAYS', 30, { min: 1, max: 365 }),
+    aria2RpcUrl: env.ARIA2_RPC_URL?.trim() || 'http://downloader:6800/jsonrpc',
+    aria2RpcSecret: env.ARIA2_RPC_SECRET?.trim() || '',
+    downloadGlobalLimit: readInt(env, 'DOWNLOAD_GLOBAL_LIMIT', 3, { min: 1, max: 20 }),
+    downloadUserLimit: readInt(env, 'DOWNLOAD_USER_LIMIT', 2, { min: 1, max: 20 }),
     appSecret: env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',
     defaultQuotaBytes: readInt(env, 'DEFAULT_QUOTA_BYTES', 100 * 1024 ** 3, {
       min: 1024 ** 2,

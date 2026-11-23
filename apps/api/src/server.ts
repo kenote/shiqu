@@ -16,6 +16,7 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerContentRoutes } from './routes/content.js';
 import { registerHealth } from './routes/health.js';
 import { registerNodeRoutes } from './routes/nodes.js';
+import { registerDownloadRoutes } from './routes/downloads.js';
 import { registerShareRoutes } from './routes/shares.js';
 import { registerDavAuth } from './webdav/auth.js';
 import { registerWebdavRoutes } from './webdav/routes.js';
@@ -145,6 +146,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   await registerUploadRoutes(app, ctx);
   await registerTreeRoutes(app, ctx);
   await registerShareRoutes(app, ctx);
+  await registerDownloadRoutes(app, ctx);
   await registerWebdavRoutes(app, ctx);
   await registerContentRoutes(app, ctx);
 

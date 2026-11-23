@@ -9,6 +9,7 @@ import {
   sweepStaging,
 } from '@shiqu/core';
 import { loadApiConfig, paths } from './config.js';
+import { startDownloadManager } from './downloader/manager.js';
 import { buildApp } from './server.js';
 
 async function bootstrapUsers(pool: ReturnType<typeof createPool>, config: ReturnType<typeof loadApiConfig>): Promise<void> {
@@ -61,7 +62,10 @@ async function main(): Promise<void> {
   const app = await buildApp({ config, pool, storage, startedAt });
   await app.listen({ host: config.host, port: config.port });
 
-  // 4) staging 孤儿清理
+  // 4) 下载管理器
+  const manager = startDownloadManager({ config, pool, storage, startedAt });
+
+  // 5) staging 孤儿清理
   const activeTaskIds = async (): Promise<ReadonlySet<string>> => {
     const { rows } = await pool.query<{ id: string }>(
       `select id::text as id from download_tasks
@@ -93,11 +97,12 @@ async function main(): Promise<void> {
   }, config.gcIntervalMs);
   gcTimer.unref();
 
-  // 5) 优雅退出
+  // 6) 优雅退出
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
       app.log.info({ signal }, '正在退出');
       clearInterval(gcTimer);
+      manager.stop();
       void app
         .close()
         .then(() => pool.end())

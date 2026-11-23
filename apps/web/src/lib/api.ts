@@ -81,6 +81,25 @@ export interface PublicShareMeta {
   remainingDownloads: number | null;
 }
 
+export interface DownloadTask {
+  id: string;
+  kind: 'http' | 'magnet' | 'torrent' | 'video';
+  source: string;
+  engine: 'aria2' | 'ytdlp';
+  status: 'queued' | 'running' | 'paused' | 'importing' | 'done' | 'failed' | 'canceled';
+  progress: number;
+  totalBytes: number | null;
+  doneBytes: number;
+  speedBps: number;
+  etaSeconds: number | null;
+  reservedBytes: number;
+  aria2Gid: string | null;
+  targetParent: string | null;
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -184,6 +203,23 @@ export const api = {
 
   shareContentUrl: (token: string, code?: string | null) =>
     `/api/v1/s/${encodeURIComponent(token)}/content${code ? `?code=${encodeURIComponent(code)}` : ''}`,
+
+  listDownloads: () => request<{ items: DownloadTask[] }>('/api/v1/downloads'),
+
+  createDownload: (source: string, targetParentId?: string | null) =>
+    request<DownloadTask>('/api/v1/downloads', {
+      method: 'POST',
+      body: JSON.stringify({ source, targetParentId: targetParentId ?? null }),
+    }),
+
+  pauseDownload: (id: string) =>
+    request<DownloadTask>(`/api/v1/downloads/${encodeURIComponent(id)}/pause`, { method: 'POST' }),
+
+  resumeDownload: (id: string) =>
+    request<DownloadTask>(`/api/v1/downloads/${encodeURIComponent(id)}/resume`, { method: 'POST' }),
+
+  cancelDownload: (id: string) =>
+    request<null>(`/api/v1/downloads/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   purgeNode: (id: string) =>
     request<{ freedBytes: number; removedBlobs: number }>(

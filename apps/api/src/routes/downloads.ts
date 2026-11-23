@@ -1,0 +1,201 @@
+import {
+  cleanupTaskStaging,
+  countRunningTasks,
+  createDownloadTask,
+  ensureStagingDir,
+  getDownloadTask,
+  getNode,
+  listDownloadTasks,
+  updateTask,
+} from '@shiqu/core';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { Aria2Client } from '../downloader/aria2.js';
+import { assertSafeSource } from '../downloader/ssrf.js';
+import { ApiError, assertUuid } from '../lib/http.js';
+import { requireUser } from '../plugins/auth.js';
+import type { AppContext } from '../server.js';
+
+const DAILY_LIMIT = 50;
+
+export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
+  const aria2 = new Aria2Client(ctx.config.aria2RpcUrl, ctx.config.aria2RpcSecret);
+
+  app.post('/api/v1/downloads', async (request, reply) => {
+    const user = requireUser(request);
+    const body = request.body as { source?: unknown; targetParentId?: unknown } | undefined;
+    const source = typeof body?.source === 'string' ? body.source.trim() : '';
+
+    const kind = await assertSafeSource(source);
+
+    const duplicate = await ctx.pool.query(
+      `select 1 from download_tasks
+        where user_id = $1 and source = $2 and status in ('queued', 'running', 'paused', 'importing')
+        limit 1`,
+      [user.id, source],
+    );
+    if (duplicate.rowCount) throw new ApiError(409, 'duplicate_task', '这个链接已经在下载队列里');
+
+    const userActive = await countRunningTasks(ctx.pool, user.id);
+    if (userActive >= ctx.config.downloadUserLimit) {
+      throw new ApiError(429, 'too_many_tasks', `每个用户同时最多 ${ctx.config.downloadUserLimit} 个下载任务`);
+    }
+    const globalActive = await countRunningTasks(ctx.pool);
+    if (globalActive >= ctx.config.downloadGlobalLimit) {
+      throw new ApiError(429, 'too_many_tasks', '服务器下载任务已满，稍后再试');
+    }
+
+    const daily = await ctx.pool.query<{ count: string }>(
+      `select count(*)::text as count from download_tasks
+        where user_id = $1 and created_at > now() - interval '1 day'`,
+      [user.id],
+    );
+    if (Number(daily.rows[0]?.count ?? '0') >= DAILY_LIMIT) {
+      throw new ApiError(429, 'daily_limit', '今天的下载任务数已达上限');
+    }
+
+    let targetParentId: string | null = null;
+    if (typeof body?.targetParentId === 'string' && body.targetParentId !== '') {
+      targetParentId = assertUuid(body.targetParentId, 'targetParentId');
+      const parent = await getNode(ctx.pool, user.id, targetParentId);
+      if (!parent || !parent.isDir) throw new ApiError(404, 'not_found', '目标目录不存在');
+    }
+
+    const id = randomUUID();
+    const stagingDir = path.join(ctx.storage.paths.downloads, id);
+
+    const task = await createDownloadTask(ctx.pool, {
+      id,
+      userId: user.id,
+      kind,
+      source,
+      engine: 'aria2',
+      targetParent: targetParentId,
+      stagingDir,
+    });
+
+    await ensureStagingDir(stagingDir);
+
+    try {
+      const gid = await aria2.addUri([source], {
+        dir: stagingDir,
+        'seed-time': '0',
+        'bt-save-metadata': 'false',
+        continue: 'true',
+      });
+      await updateTask(ctx.pool, id, { aria2Gid: gid, status: 'running' });
+    } catch (err) {
+      await updateTask(ctx.pool, id, {
+        status: 'failed',
+        error: `提交给 aria2 失败：${(err as Error).message}`,
+        finishedAt: new Date(),
+      });
+      await cleanupTaskStaging(stagingDir);
+      throw new ApiError(502, 'aria2_error', `下载器拒绝了任务：${(err as Error).message}`);
+    }
+
+    reply.code(201);
+    const created = await getDownloadTask(ctx.pool, user.id, id);
+    return created ?? task;
+  });
+
+  app.get('/api/v1/downloads', async (request) => {
+    const user = requireUser(request);
+    return { items: await listDownloadTasks(ctx.pool, user.id) };
+  });
+
+  app.get('/api/v1/downloads/:id', async (request) => {
+    const user = requireUser(request);
+    const { id } = request.params as { id: string };
+    const task = await getDownloadTask(ctx.pool, user.id, assertUuid(id, 'id'));
+    if (!task) throw new ApiError(404, 'not_found', '任务不存在');
+    return task;
+  });
+
+  app.post('/api/v1/downloads/:id/pause', async (request) => {
+    const user = requireUser(request);
+    const { id } = request.params as { id: string };
+    const task = await getDownloadTask(ctx.pool, user.id, assertUuid(id, 'id'));
+    if (!task) throw new ApiError(404, 'not_found', '任务不存在');
+    if (!task.aria2Gid) throw new ApiError(409, 'no_gid', '任务还没有开始');
+    await aria2.pause(task.aria2Gid);
+    await updateTask(ctx.pool, task.id, { status: 'paused', speedBps: 0 });
+    return getDownloadTask(ctx.pool, user.id, task.id);
+  });
+
+  app.post('/api/v1/downloads/:id/resume', async (request) => {
+    const user = requireUser(request);
+    const { id } = request.params as { id: string };
+    const task = await getDownloadTask(ctx.pool, user.id, assertUuid(id, 'id'));
+    if (!task) throw new ApiError(404, 'not_found', '任务不存在');
+    if (!task.aria2Gid) throw new ApiError(409, 'no_gid', '任务还没有开始');
+    await aria2.unpause(task.aria2Gid);
+    await updateTask(ctx.pool, task.id, { status: 'running' });
+    return getDownloadTask(ctx.pool, user.id, task.id);
+  });
+
+  app.delete('/api/v1/downloads/:id', async (request, reply) => {
+    const user = requireUser(request);
+    const { id } = request.params as { id: string };
+    const task = await getDownloadTask(ctx.pool, user.id, assertUuid(id, 'id'));
+    if (!task) throw new ApiError(404, 'not_found', '任务不存在');
+
+    if (task.aria2Gid) {
+      await aria2.remove(task.aria2Gid).catch(() => {});
+      await aria2.removeResult(task.aria2Gid).catch(() => {});
+    }
+    await updateTask(ctx.pool, task.id, {
+      status: 'canceled',
+      reservedBytes: 0,
+      speedBps: 0,
+      finishedAt: new Date(),
+    });
+    await cleanupTaskStaging(path.join(ctx.storage.paths.downloads, task.id));
+
+    reply.code(204);
+    return null;
+  });
+
+  // ---------------- SSE 进度流 ----------------
+  app.get('/api/v1/tasks/stream', async (request, reply) => {
+    const user = requireUser(request);
+    reply.hijack();
+    reply.raw.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+
+    let closed = false;
+    let lastBody = '';
+
+    const push = async () => {
+      if (closed) return;
+      try {
+        const items = await listDownloadTasks(ctx.pool, user.id);
+        const body = JSON.stringify(items);
+        if (body !== lastBody) {
+          lastBody = body;
+          reply.raw.write(`event: tasks\ndata: ${body}\n\n`);
+        }
+      } catch {
+        // 数据库抖动时忽略这一轮
+      }
+    };
+
+    await push();
+    const timer = setInterval(() => void push(), 1000);
+    const ping = setInterval(() => {
+      if (!closed) reply.raw.write(': ping\n\n');
+    }, 15000);
+
+    request.raw.on('close', () => {
+      closed = true;
+      clearInterval(timer);
+      clearInterval(ping);
+      reply.raw.end();
+    });
+  });
+}
