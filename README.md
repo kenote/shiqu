@@ -6,16 +6,24 @@
 
 ## 状态
 
-**M0 已完成**：骨架、迁移、`/healthz`、存储自检、compose。
-下一步 M1：认证、分片上传/续传、下载与 Range/206。
+**M0 完成**：骨架、迁移、`/healthz`、存储自检、compose。
+**M1 完成**：登录会话、分片上传（8MB × 并发 3，IndexedDB 续传）、sha256 去重秒传、
+下载与 `Range`/`206`/`416`/`If-Range`/`ETag`、配额与预留、文件列表与预览。
+下一步 M2：目录树、移动、回收站。
 
 ## 快速开始
 
 ```bash
-cp .env.example .env      # 改掉两个 change-me
+cp .env.example .env      # 改掉 change-me，并设好 SHIQ_ADMIN_EMAIL / SHIQ_ADMIN_PASSWORD
 docker compose up -d --build
 open http://localhost:8080          # 局域网用 http://<内网IP>:8080
 curl -s localhost:8080/healthz      # 自检：db、存储可写、磁盘水位
+```
+
+首次启动会用 `SHIQ_ADMIN_*` 建管理员；之后改密：
+
+```bash
+pnpm --filter @shiqu/api user passwd --email you@example.com --password '新密码'
 ```
 
 阶段 A 没有 TLS 和反代，**只在内网/VPN 里开**。公开访问前先看开发文档附录。
@@ -41,6 +49,7 @@ pnpm doctor     # 打印配置、磁盘、rename 自检、库延迟、迁移数
 pnpm migrate    # 只跑迁移
 pnpm gc         # 手动清 staging 孤儿
 pnpm typecheck  # 全仓类型检查（会先构建 libs）
+./scripts/smoke.sh   # 端到端冒烟：登录/断点续传/秒传/Range/配额，30 项断言
 ```
 
 ## 已拍板
@@ -51,6 +60,7 @@ pnpm typecheck  # 全仓类型检查（会先构建 libs）
 | 域名 / Caddy | 阶段 A 暂不启用，内网 `http://<ip>:8080` 直连 |
 | 并发 | 单实例；SSE、锁、限流都在进程内/PG |
 | 磁盘预留 | 不做种不占双份；BT 按 1.2×、视频合流按 2.2× |
+| 上传校验 | 服务端流式算 sha256（客户端传的值只用于比对，不信任） |
 
 ## 布局
 

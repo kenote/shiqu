@@ -1,7 +1,23 @@
-import { createPaths, createPool, LocalStorageDriver, migrate, pingDb, sweepStaging } from '@shiqu/core';
+import {
+  createPaths,
+  createPool,
+  createUser,
+  findUserByEmail,
+  LocalStorageDriver,
+  migrate,
+  pingDb,
+  setPassword,
+  sweepStaging,
+} from '@shiqu/core';
 import { loadApiConfig, paths } from './config.js';
 
 const command = process.argv[2] ?? 'serve';
+
+function flag(name: string): string | undefined {
+  const index = process.argv.indexOf(`--${name}`);
+  if (index === -1) return undefined;
+  return process.argv[index + 1];
+}
 
 async function withPool<T>(fn: (pool: ReturnType<typeof createPool>) => Promise<T>): Promise<T> {
   const config = loadApiConfig();
@@ -80,8 +96,56 @@ async function main(): Promise<void> {
       return;
     }
 
+    case 'user': {
+      const action = process.argv[3] ?? 'create';
+      const email = flag('email');
+      const password = flag('password');
+      const quota = flag('quota');
+      if (!email || !password) {
+        console.error('用法：user create --email <邮箱> --password <密码> [--quota <字节>]');
+        process.exitCode = 2;
+        return;
+      }
+
+      if (action === 'create') {
+        await withPool(async (pool) => {
+          const existing = await findUserByEmail(pool, email);
+          if (existing) {
+            console.error(`已存在用户 ${email}；改密请用 user passwd --email ... --password ...`);
+            process.exitCode = 1;
+            return;
+          }
+          const created = await createUser(pool, {
+            email,
+            password,
+            quotaBytes: quota ? Number(quota) : undefined,
+          });
+          console.log(`已创建 ${email}（id ${created.id}，根目录 ${created.rootId}）`);
+        });
+        return;
+      }
+
+      if (action === 'passwd') {
+        await withPool(async (pool) => {
+          const user = await findUserByEmail(pool, email);
+          if (!user) {
+            console.error(`没有这个用户：${email}`);
+            process.exitCode = 1;
+            return;
+          }
+          await setPassword(pool, user.id, password);
+          console.log(`已更新 ${email} 的密码，并踢掉所有会话`);
+        });
+        return;
+      }
+
+      console.error(`未知 user 子命令：${action}（可用 create | passwd）`);
+      process.exitCode = 2;
+      return;
+    }
+
     default: {
-      console.error(`未知子命令：${command}\n可用：serve | migrate | gc | doctor`);
+      console.error(`未知子命令：${command}\n可用：serve | migrate | gc | doctor | user`);
       process.exitCode = 2;
     }
   }

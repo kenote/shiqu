@@ -12,3 +12,38 @@ export {
 export type { StorageDriver, BlobStat, DiskUsage } from './storage/driver.js';
 export { LocalStorageDriver, StorageSelfCheckError } from './storage/local.js';
 export { sweepStaging, type StagingGcOptions, type StagingGcResult } from './jobs/staging-gc.js';
+
+export { hashPassword, verifyPassword, sha256Hex, sha256Bytes, newToken } from './auth/password.js';
+export {
+  createSession,
+  findSessionUser,
+  destroySession,
+  purgeExpiredSessions,
+  type SessionUser,
+  type CreatedSession,
+} from './auth/session.js';
+
+export { createUser, findUserByEmail, countUsers, ensureRootNode, setPassword } from './services/users.js';
+export {
+  getNode,
+  listChildren,
+  getRootNode,
+  countChildren,
+  reservedUploadBytes,
+  toNodeDto,
+  type NodeDto,
+} from './services/nodes.js';
+export { validateName, InvalidNameError } from './services/names.js';
+export { guessMime, INLINE_SAFE } from './services/mime.js';
+export { importStagedFile, ImportError, type ImportInput, type ImportResult, type ImportErrorCode } from './services/import.js';
+export {
+  createUpload,
+  getUpload,
+  putChunk,
+  completeUpload,
+  abortUpload,
+  pruneExpiredUploads,
+  UploadError,
+  type UploadDto,
+  type UploadErrorCode,
+} from './services/uploads.js';

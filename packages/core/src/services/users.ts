@@ -1,0 +1,97 @@
+import { hashPassword } from '../auth/password.js';
+import type { Pool } from '../db.js';
+
+export interface NewUser {
+  email: string;
+  password: string;
+  quotaBytes?: number;
+}
+
+export async function countUsers(pool: Pool): Promise<number> {
+  const { rows } = await pool.query<{ count: string }>('select count(*)::text as count from users');
+  return Number(rows[0]?.count ?? '0');
+}
+
+export async function findUserByEmail(
+  pool: Pool,
+  email: string,
+): Promise<{ id: string; email: string; passwordHash: string; quotaBytes: number; usedBytes: number } | null> {
+  const { rows } = await pool.query<{
+    id: string;
+    email: string;
+    password_hash: string;
+    quota_bytes: string;
+    used_bytes: string;
+  }>('select id, email, password_hash, quota_bytes, used_bytes from users where lower(email) = lower($1)', [
+    email,
+  ]);
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    email: row.email,
+    passwordHash: row.password_hash,
+    quotaBytes: Number(row.quota_bytes),
+    usedBytes: Number(row.used_bytes),
+  };
+}
+
+/** 建用户 + 根目录节点，同一事务 */
+export async function createUser(pool: Pool, input: NewUser): Promise<{ id: string; rootId: string }> {
+  const passwordHash = await hashPassword(input.password);
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const { rows } = await client.query<{ id: string }>(
+      `insert into users (email, password_hash, quota_bytes)
+       values ($1, $2, coalesce($3, 107374182400))
+       returning id`,
+      [input.email, passwordHash, input.quotaBytes ?? null],
+    );
+    const userId = rows[0]!.id;
+    const root = await client.query<{ id: string }>(
+      `insert into nodes (user_id, parent_id, name, path, is_dir)
+       values ($1, null, '/', '/', true)
+       returning id`,
+      [userId],
+    );
+    await client.query('commit');
+    return { id: userId, rootId: root.rows[0]!.id };
+  } catch (err) {
+    await client.query('rollback').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** 老实例补根节点（0002 之前的库没有） */
+export async function ensureRootNode(pool: Pool, userId: string): Promise<string> {
+  const existing = await pool.query<{ id: string }>(
+    `select id from nodes where user_id = $1 and parent_id is null and path = '/' limit 1`,
+    [userId],
+  );
+  if (existing.rows[0]) return existing.rows[0].id;
+
+  const created = await pool.query<{ id: string }>(
+    `insert into nodes (user_id, parent_id, name, path, is_dir)
+     values ($1, null, '/', '/', true)
+     on conflict (user_id) where parent_id is null and path = '/' do nothing
+     returning id`,
+    [userId],
+  );
+  if (created.rows[0]) return created.rows[0].id;
+
+  const again = await pool.query<{ id: string }>(
+    `select id from nodes where user_id = $1 and parent_id is null and path = '/' limit 1`,
+    [userId],
+  );
+  return again.rows[0]!.id;
+}
+
+export async function setPassword(pool: Pool, userId: string, password: string): Promise<void> {
+  const hash = await hashPassword(password);
+  await pool.query('update users set password_hash = $2 where id = $1', [userId, hash]);
+  // 改密后踢掉所有会话
+  await pool.query('delete from sessions where user_id = $1', [userId]);
+}

@@ -1,6 +1,38 @@
-import { createPaths, createPool, LocalStorageDriver, migrate, sweepStaging } from '@shiqu/core';
+import {
+  countUsers,
+  createPaths,
+  createPool,
+  createUser,
+  ensureRootNode,
+  LocalStorageDriver,
+  migrate,
+  sweepStaging,
+} from '@shiqu/core';
 import { loadApiConfig, paths } from './config.js';
 import { buildApp } from './server.js';
+
+async function bootstrapUsers(pool: ReturnType<typeof createPool>, config: ReturnType<typeof loadApiConfig>): Promise<void> {
+  const total = await countUsers(pool);
+  if (total === 0) {
+    if (!config.adminEmail || !config.adminPassword) {
+      throw new Error(
+        '库里还没有任何用户。请在 .env 设置 SHIQ_ADMIN_EMAIL / SHIQ_ADMIN_PASSWORD 后重启，' +
+          '或运行 `pnpm --filter @shiqu/api user create --email ... --password ...`。',
+      );
+    }
+    const created = await createUser(pool, {
+      email: config.adminEmail,
+      password: config.adminPassword,
+      quotaBytes: config.defaultQuotaBytes,
+    });
+    console.log(`[shiqu] 已创建管理员 ${config.adminEmail}（根目录 ${created.rootId}）`);
+    return;
+  }
+
+  // 老库补根节点
+  const { rows } = await pool.query<{ id: string }>('select id from users');
+  for (const row of rows) await ensureRootNode(pool, row.id);
+}
 
 async function main(): Promise<void> {
   const config = loadApiConfig();
@@ -14,15 +46,16 @@ async function main(): Promise<void> {
   await storage.selfCheck();
   console.log(`[shiqu] 存储就绪：${storage.paths.root}`);
 
-  // 2) 迁移
+  // 2) 迁移 + 初始用户
   if (config.autoMigrate) {
     const result = await migrate(pool, paths.migrations);
-    if (result.applied.length > 0) {
-      console.log(`[shiqu] 已应用迁移：${result.applied.join(', ')}`);
-    } else {
-      console.log(`[shiqu] 迁移已是最新（${result.total} 个）`);
-    }
+    console.log(
+      result.applied.length > 0
+        ? `[shiqu] 已应用迁移：${result.applied.join(', ')}`
+        : `[shiqu] 迁移已是最新（${result.total} 个）`,
+    );
   }
+  await bootstrapUsers(pool, config);
 
   // 3) HTTP
   const app = await buildApp({ config, pool, storage, startedAt });

@@ -1,0 +1,198 @@
+import { api, type UploadSession } from './api.js';
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '—';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+const DB_NAME = 'shiqu-uploads';
+const STORE = 'sessions';
+const DB_VERSION = 1;
+
+interface ResumeRecord {
+  key: string;
+  uploadId: string;
+  chunkSize: number;
+  chunkCount: number;
+  name: string;
+  size: number;
+  updatedAt: number;
+}
+
+function openDb(): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === 'undefined') {
+      resolve(null);
+      return;
+    }
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'key' });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
+  });
+}
+
+function fingerprint(file: File): string {
+  return `${file.name}|${file.size}|${file.lastModified}`;
+}
+
+async function readRecord(key: string): Promise<ResumeRecord | null> {
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    const tx = db.transaction(STORE, 'readonly');
+    const request = tx.objectStore(STORE).get(key);
+    request.onsuccess = () => resolve((request.result as ResumeRecord | undefined) ?? null);
+    request.onerror = () => resolve(null);
+  });
+}
+
+async function writeRecord(record: ResumeRecord): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+
+async function deleteRecord(key: string): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+
+export interface UploadHandlers {
+  onProgress?: (uploadedBytes: number, totalBytes: number) => void;
+  onSession?: (session: UploadSession) => void;
+}
+
+export interface UploadOutcome {
+  nodeId: string;
+  deduped: boolean;
+  resumed: number;
+}
+
+/**
+ * 分片上传：8MB/片、并发 3、断点续传。
+ * 会话 id 与已完成分片存在 IndexedDB，刷新后重新选中同一文件即可继续。
+ */
+export async function uploadFile(
+  file: File,
+  parentId: string | null,
+  handlers: UploadHandlers = {},
+  concurrency = 3,
+): Promise<UploadOutcome> {
+  const key = fingerprint(file);
+
+  let session: UploadSession | null = null;
+  const resume = await readRecord(key);
+
+  if (resume) {
+    try {
+      const existing = await api.getUpload(resume.uploadId);
+      if (existing.status === 'active' && existing.size === file.size) {
+        session = existing;
+      }
+    } catch {
+      // 会话过期或已失效，重新建
+    }
+  }
+
+  if (!session) {
+    session = await api.createUpload({ name: file.name, size: file.size, parentId });
+  }
+
+  handlers.onSession?.(session);
+  const current = session;
+
+  const done = new Set<number>(current.received);
+  const chunkSize = current.chunkSize;
+  const totalBytes = file.size;
+  let uploadedBytes = done.size * chunkSize;
+
+  await writeRecord({
+    key,
+    uploadId: current.id,
+    chunkSize: current.chunkSize,
+    chunkCount: current.chunkCount,
+    name: file.name,
+    size: file.size,
+    updatedAt: Date.now(),
+  });
+
+  const missing: number[] = [];
+  for (let idx = 0; idx < current.chunkCount; idx += 1) {
+    if (!done.has(idx)) missing.push(idx);
+  }
+
+  handlers.onProgress?.(Math.min(uploadedBytes, totalBytes), totalBytes);
+
+  let cursor = 0;
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const next = cursor;
+      cursor += 1;
+      const idx = missing[next];
+      if (idx === undefined) return;
+
+      const start = idx * chunkSize;
+      const end = Math.min(start + chunkSize, file.size);
+      const blob = file.slice(start, end);
+      await api.uploadChunk(current.id, idx, blob);
+
+      done.add(idx);
+      uploadedBytes += end - start;
+      handlers.onProgress?.(Math.min(uploadedBytes, totalBytes), totalBytes);
+
+      if (done.size % 8 === 0) {
+        await writeRecord({
+          key,
+          uploadId: current.id,
+          chunkSize: current.chunkSize,
+          chunkCount: current.chunkCount,
+          name: file.name,
+          size: file.size,
+          updatedAt: Date.now(),
+        });
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, missing.length || 1) }, () => worker()));
+
+  const result = await api.completeUpload(current.id);
+  await deleteRecord(key);
+  handlers.onProgress?.(totalBytes, totalBytes);
+
+  return { nodeId: result.nodeId, deduped: result.deduped, resumed: current.received.length };
+}

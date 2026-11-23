@@ -1,8 +1,20 @@
 import fastifyStatic from '@fastify/static';
-import type { LocalStorageDriver, Pool } from '@shiqu/core';
-import Fastify, { type FastifyInstance } from 'fastify';
+import {
+  ImportError,
+  InvalidNameError,
+  UploadError,
+  type LocalStorageDriver,
+  type Pool,
+} from '@shiqu/core';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { hasWebBuild, type ApiConfig } from './config.js';
+import { ApiError } from './lib/http.js';
+import { registerAuth } from './plugins/auth.js';
+import { registerAuthRoutes } from './routes/auth.js';
+import { registerContentRoutes } from './routes/content.js';
 import { registerHealth } from './routes/health.js';
+import { registerNodeRoutes } from './routes/nodes.js';
+import { registerUploadRoutes } from './routes/uploads.js';
 
 export interface AppContext {
   config: ApiConfig;
@@ -11,6 +23,18 @@ export interface AppContext {
   /** 进程启动时刻，healthz 用来算 uptime */
   startedAt: number;
 }
+
+const UPLOAD_CODE_STATUS: Record<string, number> = {
+  not_found: 404,
+  expired: 410,
+  bad_state: 409,
+  chunk_out_of_range: 400,
+  chunk_size_mismatch: 400,
+  incomplete: 400,
+  checksum_mismatch: 400,
+  quota_exceeded: 507,
+  disk_full: 507,
+};
 
 export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   const app = Fastify({
@@ -26,7 +50,9 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
         : {}),
     },
     trustProxy: false,
-    // JSON body 只用于小请求；文件本体一律走流式，不吃这个上限
+    // 自动生成的 HEAD 路由会重写 content-length；文件内容接口要自己控制，见 content.ts
+    exposeHeadRoutes: false,
+    // 只限制 JSON 之类的普通请求；分片走自定义流式解析器，不受这个值约束
     bodyLimit: 1024 * 1024,
   });
 
@@ -35,7 +61,45 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     return payload;
   });
 
+  // 分片请求体是裸字节流：直接把 raw stream 交给 handler，不缓冲
+  app.addContentTypeParser('application/octet-stream', (_request, payload, done) => {
+    done(null, payload);
+  });
+
+  app.setErrorHandler((error: FastifyError, request, reply) => {
+    if (error instanceof ApiError) {
+      return reply.code(error.status).send({ error: error.code, message: error.message, detail: error.detail });
+    }
+    if (error instanceof UploadError) {
+      const status = UPLOAD_CODE_STATUS[error.code] ?? 400;
+      return reply
+        .code(status)
+        .send({ error: error.code, message: error.message, detail: error.detail });
+    }
+    if (error instanceof ImportError) {
+      const status = error.code === 'name_taken' ? 409 : error.code === 'parent_not_found' ? 404 : 400;
+      return reply.code(status).send({ error: error.code, message: error.message });
+    }
+    if (error instanceof InvalidNameError) {
+      return reply.code(400).send({ error: 'invalid_name', message: error.message });
+    }
+    if ((error as { code?: string }).code === '23505') {
+      return reply.code(409).send({ error: 'conflict', message: '同名文件已存在' });
+    }
+    if ((error as { statusCode?: number }).statusCode === 400) {
+      return reply.code(400).send({ error: 'bad_request', message: error.message });
+    }
+
+    request.log.error({ err: error }, '未处理的错误');
+    return reply.code(500).send({ error: 'internal', message: '服务器内部错误' });
+  });
+
+  await registerAuth(app, ctx);
   await registerHealth(app, ctx);
+  await registerAuthRoutes(app, ctx);
+  await registerNodeRoutes(app, ctx);
+  await registerUploadRoutes(app, ctx);
+  await registerContentRoutes(app, ctx);
 
   const web = hasWebBuild(ctx.config.webDir);
   if (web) {
@@ -54,7 +118,10 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   app.setNotFoundHandler((request, reply) => {
     const url = request.raw.url ?? '/';
     const isApi =
-      url.startsWith('/api/') || url === '/healthz' || url.startsWith('/dav') || url.startsWith('/internal/');
+      url.startsWith('/api/') ||
+      url === '/healthz' ||
+      url.startsWith('/dav') ||
+      url.startsWith('/internal/');
 
     if (isApi) {
       return reply.code(404).send({

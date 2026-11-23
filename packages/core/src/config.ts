@@ -20,6 +20,17 @@ export interface AppConfig {
   storageWarnPercent: number;
   /** 磁盘水位拒绝写入阈值（%） */
   storageCriticalPercent: number;
+  /** 上传分片大小（字节） */
+  uploadChunkSize: number;
+  /** 上传会话有效期（小时） */
+  uploadTtlHours: number;
+  /** 登录会话有效期（天） */
+  sessionTtlDays: number;
+  /** 新用户默认配额（字节） */
+  defaultQuotaBytes: number;
+  /** 首次启动自动建管理员（可选） */
+  adminEmail?: string;
+  adminPassword?: string;
 }
 
 export class ConfigError extends Error {
@@ -81,5 +92,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     gcIntervalMs: readInt(env, 'GC_INTERVAL_MS', 60 * 60 * 1000, { min: 5_000, max: 24 * 60 * 60 * 1000 }),
     storageWarnPercent: readInt(env, 'STORAGE_WARN_PERCENT', 85, { min: 1, max: 100 }),
     storageCriticalPercent: readInt(env, 'STORAGE_CRITICAL_PERCENT', 95, { min: 1, max: 100 }),
+    uploadChunkSize: readInt(env, 'UPLOAD_CHUNK_SIZE', 8 * 1024 * 1024, { min: 256 * 1024, max: 64 * 1024 * 1024 }),
+    uploadTtlHours: readInt(env, 'UPLOAD_TTL_HOURS', 24, { min: 1, max: 24 * 7 }),
+    sessionTtlDays: readInt(env, 'SESSION_TTL_DAYS', 30, { min: 1, max: 365 }),
+    defaultQuotaBytes: readInt(env, 'DEFAULT_QUOTA_BYTES', 100 * 1024 ** 3, {
+      min: 1024 ** 2,
+      max: Number.MAX_SAFE_INTEGER,
+    }),
+    adminEmail: env.SHIQ_ADMIN_EMAIL?.trim() || undefined,
+    adminPassword: env.SHIQ_ADMIN_PASSWORD || undefined,
   };
 }
