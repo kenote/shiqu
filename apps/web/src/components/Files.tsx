@@ -8,13 +8,17 @@ import {
   type TrashItem,
 } from '../lib/api.js';
 import { formatBytes, formatDate, uploadFile } from '../lib/upload.js';
+import ContextMenu, { type MenuItem } from './ContextMenu.js';
+import FileBrowser from './FileBrowser.js';
 import FolderPicker from './FolderPicker.js';
 import Modal from './Modal.js';
 import Preview from './Preview.js';
 import PromptModal from './PromptModal.js';
+import Sidebar, { type SidebarView } from './Sidebar.js';
+import TopBar from './TopBar.js';
+import { DownloadIcon, FolderIcon, TrashIcon } from './icons.js';
 
 type TaskStatus = 'waiting' | 'uploading' | 'done' | 'error';
-type View = 'files' | 'trash';
 
 interface Task {
   key: string;
@@ -40,8 +44,17 @@ type ModalState =
   | { kind: 'restore'; item: TrashItem }
   | { kind: 'purge'; item: TrashItem };
 
+interface MenuState {
+  x: number;
+  y: number;
+  node?: NodeDto;
+  trashItem?: TrashItem;
+}
+
+const VIEW_MODE_KEY = 'shiqu:view-mode';
+
 export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }) {
-  const [view, setView] = useState<View>('files');
+  const [view, setView] = useState<SidebarView>('files');
   const [folderId, setFolderId] = useState<string | null>(null);
   const [data, setData] = useState<ListResponse | null>(null);
   const [trash, setTrash] = useState<TrashItem[] | null>(null);
@@ -49,11 +62,22 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
   const [tasks, setTasks] = useState<Task[]>([]);
   const [preview, setPreview] = useState<NodeDto | null>(null);
   const [modal, setModal] = useState<ModalState | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
   const [dragging, setDragging] = useState(false);
+  const [mode, setMode] = useState<'list' | 'grid'>(() => {
+    const stored = localStorage.getItem(VIEW_MODE_KEY);
+    return stored === 'grid' ? 'grid' : 'list';
+  });
 
   const queueRef = useRef<QueueItem[]>([]);
   const runningRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    localStorage.setItem(VIEW_MODE_KEY, mode);
+  }, [mode]);
 
   const refresh = useCallback(async () => {
     try {
@@ -75,6 +99,11 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    setSearch('');
+    setSelectedId(null);
+  }, [folderId, view]);
 
   const updateTask = useCallback((key: string, patch: Partial<Task>) => {
     setTasks((prev) => prev.map((task) => (task.key === key ? { ...task, ...patch } : task)));
@@ -135,13 +164,9 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
   );
 
   const act = async (fn: () => Promise<unknown>) => {
-    try {
-      await fn();
-      await refresh();
-      setModal(null);
-    } catch (err) {
-      throw err instanceof Error ? err : new Error('操作失败');
-    }
+    await fn();
+    await refresh();
+    setModal(null);
   };
 
   const logout = async () => {
@@ -149,294 +174,278 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
     onLogout();
   };
 
-  const usedPercent = data
-    ? Math.min(100, ((data.quota.usedBytes + data.quota.reservedBytes) / data.quota.quotaBytes) * 100)
-    : 0;
+  const openNode = (node: NodeDto) => {
+    if (node.isDir) {
+      setFolderId(node.id);
+      return;
+    }
+    setPreview(node);
+  };
 
-  const ancestors = data?.ancestors ?? [];
+  const filtered = (data?.items ?? []).filter((node) =>
+    search ? node.name.toLowerCase().includes(search.toLowerCase()) : true,
+  );
+
+  const fileMenu = (node: NodeDto): MenuItem[] => {
+    const items: MenuItem[] = [];
+    if (node.isDir) items.push({ label: '打开', onSelect: () => openNode(node) });
+    else {
+      items.push({ label: '预览', onSelect: () => setPreview(node) });
+      items.push({
+        label: '下载',
+        onSelect: () => {
+          window.location.href = api.contentUrl(node, true);
+        },
+      });
+    }
+    items.push({ label: '重命名', onSelect: () => setModal({ kind: 'rename', node }) });
+    items.push({ label: '移动到…', onSelect: () => setModal({ kind: 'move', node }) });
+    items.push({ label: '移到回收站', danger: true, onSelect: () => setModal({ kind: 'delete', node }) });
+    return items;
+  };
+
+  const trashMenu = (item: TrashItem): MenuItem[] => [
+    { label: '还原', onSelect: () => setModal({ kind: 'restore', item }) },
+    { label: '彻底删除', danger: true, onSelect: () => setModal({ kind: 'purge', item }) },
+  ];
 
   return (
-    <div
-      className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-5 px-5 py-8"
-      onDragOver={(event) => {
-        if (view !== 'files') return;
-        event.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(event) => {
-        if (view !== 'files') return;
-        event.preventDefault();
-        setDragging(false);
-        enqueue(Array.from(event.dataTransfer.files));
-      }}
-    >
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="font-mono text-xs uppercase tracking-[0.3em] text-slate-500">shiqu</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-white">石渠</h1>
-        </div>
-        <div className="flex items-center gap-3 text-xs text-slate-400">
-          <span>{me.email}</span>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="rounded-md border border-white/10 px-3 py-1 hover:bg-white/5"
-          >
-            退出
-          </button>
-        </div>
-      </header>
+    <div className="flex h-screen overflow-hidden bg-ink-950">
+      <Sidebar
+        me={me}
+        quota={data?.quota ?? null}
+        view={view}
+        onView={(next) => {
+          setView(next);
+          if (next === 'files') setFolderId(null);
+        }}
+        onLogout={() => void logout()}
+      />
 
-      {data && (
-        <section className="rounded-xl border border-white/10 bg-ink-900/70 p-4">
-          <div className="mb-2 flex items-baseline justify-between text-xs text-slate-400">
-            <span>
-              已用 {formatBytes(data.quota.usedBytes)}
-              {data.quota.reservedBytes > 0 && `（上传中预留 ${formatBytes(data.quota.reservedBytes)}）`}
-            </span>
-            <span>{formatBytes(data.quota.quotaBytes)}</span>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-12 items-center justify-between border-b border-white/10 px-4 md:hidden">
+          <span className="text-sm font-semibold text-white">石渠</span>
+          <div className="flex items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setView('files')}
+              className={view === 'files' ? 'text-sky-300' : 'text-slate-400'}
+            >
+              文件
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('trash')}
+              className={view === 'trash' ? 'text-sky-300' : 'text-slate-400'}
+            >
+              回收站
+            </button>
+            <button type="button" onClick={() => void logout()} className="text-slate-500">
+              退出
+            </button>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
-            <div
-              className={`h-full rounded-full ${usedPercent > 90 ? 'bg-rose-400' : 'bg-sky-500'}`}
-              style={{ width: `${usedPercent}%` }}
-            />
-          </div>
-        </section>
-      )}
+        </div>
 
-      <nav className="flex items-center gap-1 text-sm">
-        <button
-          type="button"
-          onClick={() => {
+        <TopBar
+          ancestors={data?.ancestors ?? []}
+          onNavigate={(id) => {
             setView('files');
-            setFolderId(null);
+            setFolderId(id);
           }}
-          className={`rounded px-2 py-1 hover:bg-white/5 ${view === 'files' && folderId === null ? 'text-white' : 'text-slate-400'}`}
+          search={search}
+          onSearch={setSearch}
+          mode={mode}
+          onMode={setMode}
+          onUpload={() => fileInputRef.current?.click()}
+          onNewFolder={() => setModal({ kind: 'newFolder' })}
+          showActions={view === 'files'}
+          view={view}
+        />
+
+        <main
+          className="relative flex-1 overflow-auto"
+          onDragOver={(event) => {
+            if (view !== 'files') return;
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={(event) => {
+            if (event.currentTarget === event.target) setDragging(false);
+          }}
+          onDrop={(event) => {
+            if (view !== 'files') return;
+            event.preventDefault();
+            setDragging(false);
+            enqueue(Array.from(event.dataTransfer.files));
+          }}
         >
-          全部文件
-        </button>
-        <span className="text-slate-700">/</span>
-        <button
-          type="button"
-          onClick={() => setView('trash')}
-          className={`rounded px-2 py-1 hover:bg-white/5 ${view === 'trash' ? 'text-white' : 'text-slate-400'}`}
-        >
-          回收站
-        </button>
-        {view === 'files' && ancestors.slice(1).length > 0 && (
-          <>
-            <span className="text-slate-700">·</span>
-            <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
-              {ancestors.slice(1).map((node, index) => {
-                const isLast = index === ancestors.slice(1).length - 1;
-                return (
-                  <span key={node.id} className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setFolderId(node.id)}
-                      className={isLast ? 'text-slate-200' : 'text-slate-400 hover:text-slate-200'}
+          {error && (
+            <p className="mx-4 mt-4 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{error}</p>
+          )}
+
+          {view === 'files' && (
+            <>
+              {data && filtered.length === 0 && (
+                <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+                  <FolderIcon width={34} height={34} className="text-slate-700" />
+                  <p className="text-sm text-slate-500">
+                    {search ? '没有匹配的文件' : '这里还空着，拖文件进来吧'}
+                  </p>
+                </div>
+              )}
+              {filtered.length > 0 && (
+                <FileBrowser
+                  items={filtered}
+                  mode={mode}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                  onOpen={openNode}
+                  onMenu={(node, x, y) => setMenu({ x, y, node })}
+                />
+              )}
+            </>
+          )}
+
+          {view === 'trash' && trash && (
+            <div className="px-4 py-2">
+              {trash.length === 0 ? (
+                <div className="flex h-full flex-col items-center justify-center gap-2 py-20 text-center">
+                  <TrashIcon width={34} height={34} className="text-slate-700" />
+                  <p className="text-sm text-slate-500">回收站是空的</p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-3 border-b border-white/5 px-2 py-1.5 text-[11px] text-slate-500">
+                    <span className="flex-1">名称</span>
+                    <span className="hidden w-36 text-right sm:block">删除时间</span>
+                    <span className="w-20 text-right">大小</span>
+                    <span className="w-24" />
+                  </div>
+                  {trash.map((item) => (
+                    <div
+                      key={item.id}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        setMenu({ x: event.clientX, y: event.clientY, trashItem: item });
+                      }}
+                      className="group flex items-center gap-3 rounded-lg px-2 py-2 text-sm text-slate-300 hover:bg-white/[0.04]"
                     >
-                      {node.name}
-                    </button>
-                    {!isLast && <span className="text-slate-700">/</span>}
-                  </span>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </nav>
-
-      {view === 'files' && (
-        <>
-          <section
-            className={`rounded-xl border border-dashed px-4 py-6 text-center transition ${
-              dragging ? 'border-sky-400/70 bg-sky-500/5' : 'border-white/15 bg-ink-900/40'
-            }`}
-          >
-            <p className="text-sm text-slate-300">把文件拖到这里，或</p>
-            <div className="mt-2 flex items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="rounded-lg bg-sky-500 px-4 py-1.5 text-sm font-medium text-slate-950 hover:bg-sky-400"
-              >
-                选择文件
-              </button>
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'newFolder' })}
-                className="rounded-lg border border-white/15 px-4 py-1.5 text-sm text-slate-200 hover:bg-white/5"
-              >
-                新建文件夹
-              </button>
-            </div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              className="hidden"
-              onChange={(event) => {
-                enqueue(Array.from(event.target.files ?? []));
-                event.target.value = '';
-              }}
-            />
-            <p className="mt-3 text-xs text-slate-500">
-              8MB 分片、并发 3；刷新后重新选同一个文件会续传
-            </p>
-          </section>
-
-          {tasks.length > 0 && (
-            <section className="space-y-2">
-              {tasks.map((task) => {
-                const percent = task.size > 0 ? Math.min(100, (task.sent / task.size) * 100) : 0;
-                return (
-                  <div key={task.key} className="rounded-lg border border-white/10 bg-ink-900/60 px-4 py-3">
-                    <div className="flex items-center justify-between gap-3 text-xs">
-                      <span className="truncate text-slate-200">{task.name}</span>
-                      <span
-                        className={
-                          task.status === 'error'
-                            ? 'text-rose-300'
-                            : task.status === 'done'
-                              ? 'text-emerald-300'
-                              : 'text-slate-400'
-                        }
-                      >
-                        {task.status === 'error'
-                          ? task.message
-                          : task.status === 'done'
-                            ? `完成${task.resumed ? ` · 续传 ${task.resumed} 片` : ''}${task.deduped ? ' · 秒传' : ''}`
-                            : `${percent.toFixed(0)}% · ${formatBytes(task.sent)} / ${formatBytes(task.size)}`}
+                      <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <FolderIcon
+                          width={18}
+                          height={18}
+                          className={item.isDir ? 'text-sky-400' : 'text-slate-500'}
+                        />
+                        <span className="truncate">{item.name}</span>
+                      </span>
+                      <span className="hidden w-36 shrink-0 text-right text-[11px] text-slate-500 sm:block">
+                        {formatDate(item.trashedAt)}
+                      </span>
+                      <span className="w-20 shrink-0 text-right font-mono text-[11px] text-slate-500">
+                        {formatBytes(item.totalSize)}
+                      </span>
+                      <span className="flex w-24 shrink-0 justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setModal({ kind: 'restore', item })}
+                          className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
+                        >
+                          还原
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setModal({ kind: 'purge', item })}
+                          className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/10"
+                        >
+                          删除
+                        </button>
                       </span>
                     </div>
-                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
-                      <div
-                        className={`h-full ${
-                          task.status === 'error'
-                            ? 'bg-rose-400'
-                            : task.status === 'done'
-                              ? 'bg-emerald-400'
-                              : 'bg-sky-500'
-                        }`}
-                        style={{ width: `${task.status === 'error' ? 100 : percent}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </section>
+                  ))}
+                </>
+              )}
+            </div>
           )}
-        </>
+
+          {dragging && view === 'files' && (
+            <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-sky-400/70 bg-sky-500/10">
+              <p className="flex items-center gap-2 text-sm text-sky-200">
+                <DownloadIcon width={18} height={18} />
+                松手即上传到当前目录
+              </p>
+            </div>
+          )}
+        </main>
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(event) => {
+          enqueue(Array.from(event.target.files ?? []));
+          event.target.value = '';
+        }}
+      />
+
+      {tasks.length > 0 && (
+        <div className="fixed bottom-4 right-4 z-30 w-80 overflow-hidden rounded-xl border border-white/10 bg-ink-900/95 shadow-2xl backdrop-blur">
+          <div className="border-b border-white/10 px-3 py-2 text-xs text-slate-300">
+            传输列表 · {tasks.filter((task) => task.status === 'uploading').length} 进行中
+          </div>
+          <div className="max-h-64 overflow-auto">
+            {tasks.map((task) => {
+              const percent = task.size > 0 ? Math.min(100, (task.sent / task.size) * 100) : 0;
+              return (
+                <div key={task.key} className="border-b border-white/5 px-3 py-2 last:border-0">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="truncate text-slate-200">{task.name}</span>
+                    <span
+                      className={
+                        task.status === 'error'
+                          ? 'text-rose-300'
+                          : task.status === 'done'
+                            ? 'text-emerald-300'
+                            : 'text-slate-400'
+                      }
+                    >
+                      {task.status === 'error'
+                        ? '失败'
+                        : task.status === 'done'
+                          ? task.deduped
+                            ? '秒传'
+                            : '完成'
+                          : `${percent.toFixed(0)}%`}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className={`h-full ${
+                        task.status === 'error'
+                          ? 'bg-rose-400'
+                          : task.status === 'done'
+                            ? 'bg-emerald-400'
+                            : 'bg-sky-500'
+                      }`}
+                      style={{ width: `${task.status === 'error' ? 100 : percent}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
-      <section className="flex-1">
-        {error && <p className="mb-2 text-xs text-rose-300">{error}</p>}
-
-        {view === 'files' && data && data.items.length === 0 && (
-          <p className="rounded-xl border border-white/5 bg-ink-900/40 px-4 py-10 text-center text-sm text-slate-500">
-            这个目录还是空的。
-          </p>
-        )}
-
-        {view === 'files' && data && data.items.length > 0 && (
-          <ul className="divide-y divide-white/5 overflow-hidden rounded-xl border border-white/10 bg-ink-900/40">
-            {data.items.map((node) => (
-              <li key={node.id} className="group flex items-center gap-2 px-4 py-2.5 hover:bg-white/[0.03]">
-                <button
-                  type="button"
-                  onClick={() => (node.isDir ? setFolderId(node.id) : setPreview(node))}
-                  className="min-w-0 flex-1 truncate text-left text-sm text-slate-200 hover:text-sky-300"
-                >
-                  {node.isDir ? '📁 ' : '📄 '}
-                  {node.name}
-                </button>
-                <span className="w-20 shrink-0 text-right font-mono text-xs text-slate-500">
-                  {node.isDir ? '—' : formatBytes(node.size)}
-                </span>
-                <div className="flex shrink-0 items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
-                  {!node.isDir && (
-                    <a
-                      href={api.contentUrl(node, true)}
-                      className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
-                    >
-                      下载
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setModal({ kind: 'rename', node })}
-                    className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
-                  >
-                    改名
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setModal({ kind: 'move', node })}
-                    className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
-                  >
-                    移动
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setModal({ kind: 'delete', node })}
-                    className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/10"
-                  >
-                    删除
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {view === 'trash' && trash && (
-          <>
-            {trash.length === 0 ? (
-              <p className="rounded-xl border border-white/5 bg-ink-900/40 px-4 py-10 text-center text-sm text-slate-500">
-                回收站是空的。
-              </p>
-            ) : (
-              <ul className="divide-y divide-white/5 overflow-hidden rounded-xl border border-white/10 bg-ink-900/40">
-                {trash.map((item) => (
-                  <li key={item.id} className="flex items-center gap-2 px-4 py-2.5 hover:bg-white/[0.03]">
-                    <span className="min-w-0 flex-1 truncate text-sm text-slate-300">
-                      {item.isDir ? '📁 ' : '📄 '}
-                      {item.name}
-                    </span>
-                    <span className="hidden w-40 shrink-0 text-right text-[11px] text-slate-500 sm:block">
-                      {formatDate(item.trashedAt)}
-                    </span>
-                    <span className="w-20 shrink-0 text-right font-mono text-xs text-slate-500">
-                      {formatBytes(item.totalSize)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setModal({ kind: 'restore', item })}
-                      className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
-                    >
-                      还原
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setModal({ kind: 'purge', item })}
-                      className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/10"
-                    >
-                      彻底删除
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </section>
-
-      <footer className="text-xs text-slate-500">
-        阶段 A：内网直连，无 TLS。删除进回收站，彻底删除才回收空间。
-      </footer>
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={menu.trashItem ? trashMenu(menu.trashItem) : menu.node ? fileMenu(menu.node) : []}
+          onClose={() => setMenu(null)}
+        />
+      )}
 
       {preview && <Preview node={preview} onClose={() => setPreview(null)} />}
 
@@ -444,7 +453,7 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
         <PromptModal
           title="新建文件夹"
           label="名称"
-          placeholder="例如 照片/2026"
+          placeholder="例如 照片"
           submitText="创建"
           onSubmit={(name) => act(() => api.createFolder(name, folderId))}
           onClose={() => setModal(null)}
