@@ -69,11 +69,14 @@ if [ -n "$NODE" ]; then
 fi
 
 echo "== 并发限制 =="
-M='magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=sintel'
-c1=$(create "$M")
-c2=$(create "$M")
+# 三个不同的 infohash，避免被「重复链接」拦截误判
+M1='magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=one'
+M2='magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=two'
+M3='magnet:?xt=urn:btih:2222222222222222222222222222222222222222&dn=three'
+c1=$(create "$M1")
+c2=$(create "$M2")
 # 前两个可能已失败（无 peer），失败的不占并发；所以这里用「连续快速提交」观察 429
-c3=$(create "$M")
+c3=$(create "$M3")
 echo "  三次提交：$c1 $c2 $c3"
 check "至少有一次被并发限制拒绝" "1" "$(printf '%s %s %s' "$c1" "$c2" "$c3" | grep -c '429')"
 

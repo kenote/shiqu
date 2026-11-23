@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, type DownloadTask } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
 import { DownloadIcon } from './icons.js';
@@ -23,6 +23,12 @@ const STATUS_CLASS: Record<DownloadTask['status'], string> = {
   canceled: 'text-slate-500',
 };
 
+const ACTIVE_STATUSES: DownloadTask['status'][] = ['queued', 'running', 'paused', 'importing'];
+
+function isActive(task: DownloadTask): boolean {
+  return ACTIVE_STATUSES.includes(task.status);
+}
+
 function formatSpeed(bytesPerSecond: number): string {
   if (bytesPerSecond <= 0) return '—';
   return `${formatBytes(bytesPerSecond)}/s`;
@@ -38,10 +44,10 @@ function formatEta(seconds: number | null): string {
 
 export default function DownloadsView() {
   const [tasks, setTasks] = useState<DownloadTask[] | null>(null);
+  const [filter, setFilter] = useState<'active' | 'done'>('active');
   const [source, setSource] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const sourceRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -81,6 +87,7 @@ export default function DownloadsView() {
     try {
       await api.createDownload(value);
       setSource('');
+      setFilter('active');
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : '创建失败');
@@ -99,15 +106,18 @@ export default function DownloadsView() {
     }
   };
 
+  const activeCount = useMemo(() => (tasks ?? []).filter(isActive).length, [tasks]);
+  const doneCount = useMemo(() => (tasks ?? []).filter((task) => !isActive(task)).length, [tasks]);
+  const visible = (tasks ?? []).filter((task) => (filter === 'active' ? isActive(task) : !isActive(task)));
+
   return (
     <div className="flex h-full flex-col">
       <form onSubmit={submit} className="border-b border-white/10 px-6 py-4">
         <div className="flex flex-col gap-2 sm:flex-row">
           <input
-            ref={sourceRef}
             value={source}
             onChange={(event) => setSource(event.target.value)}
-            placeholder="磁力链接 / http(s) 直链"
+            placeholder="磁力链接 / http(s) 直链 / 视频站链接"
             className="min-w-0 flex-1 rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-600 focus:border-sky-500/60"
           />
           <button
@@ -119,23 +129,47 @@ export default function DownloadsView() {
           </button>
         </div>
         <p className="mt-2 text-[11px] text-slate-500">
-          支持磁力 / BT / http(s) 直链；YouTube / B站 等视频站会自动走 yt-dlp（ffmpeg 合流）。
-          下完自动导入到「全部文件」，不做种；内网地址会被拒绝。
+          磁力 / BT / 直链走 aria2，视频站走 yt-dlp（ffmpeg 合流）。下完自动导入到「全部文件」，不做种。
         </p>
         {error && <p className="mt-2 text-xs text-rose-300">{error}</p>}
       </form>
 
+      <div className="flex items-center gap-1 border-b border-white/10 px-6 py-2 text-xs">
+        <button
+          type="button"
+          onClick={() => setFilter('active')}
+          className={`rounded-md px-3 py-1 transition ${
+            filter === 'active' ? 'bg-white/10 text-slate-100' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          进行中
+          <span className="ml-1.5 text-[10px] text-slate-500">{activeCount}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilter('done')}
+          className={`rounded-md px-3 py-1 transition ${
+            filter === 'done' ? 'bg-white/10 text-slate-100' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          已完成
+          <span className="ml-1.5 text-[10px] text-slate-500">{doneCount}</span>
+        </button>
+      </div>
+
       <div className="flex-1 overflow-auto px-6 py-3">
         {tasks === null && <p className="py-8 text-center text-sm text-slate-500">加载中…</p>}
 
-        {tasks?.length === 0 && (
+        {tasks !== null && visible.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center gap-2 py-20 text-center">
             <DownloadIcon width={34} height={34} className="text-slate-700" />
-            <p className="text-sm text-slate-500">还没有下载任务。粘一个磁力链接试试。</p>
+            <p className="text-sm text-slate-500">
+              {filter === 'active' ? '没有进行中的任务。' : '还没有已完成的任务。'}
+            </p>
           </div>
         )}
 
-        {tasks?.map((task) => {
+        {visible.map((task) => {
           const percent = Math.min(100, Math.round(task.progress * 100));
           return (
             <div key={task.id} className="mb-2 rounded-xl border border-white/10 bg-ink-900/50 px-4 py-3">
@@ -162,31 +196,42 @@ export default function DownloadsView() {
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  {task.status === 'running' && task.engine === 'aria2' && (
-                    <button
-                      type="button"
-                      onClick={() => void act(() => api.pauseDownload(task.id))}
-                      className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
-                    >
-                      暂停
-                    </button>
+                  {isActive(task) && (
+                    <>
+                      {task.status === 'paused' && task.engine === 'aria2' && (
+                        <button
+                          type="button"
+                          onClick={() => void act(() => api.resumeDownload(task.id))}
+                          className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
+                        >
+                          继续
+                        </button>
+                      )}
+                      {task.status === 'running' && task.engine === 'aria2' && (
+                        <button
+                          type="button"
+                          onClick={() => void act(() => api.pauseDownload(task.id))}
+                          className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
+                        >
+                          暂停
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void act(() => api.cancelDownload(task.id))}
+                        className="rounded border border-amber-500/30 px-2 py-0.5 text-[11px] text-amber-300 hover:bg-amber-500/10"
+                      >
+                        取消
+                      </button>
+                    </>
                   )}
-                  {task.status === 'paused' && task.engine === 'aria2' && (
+                  {!isActive(task) && (
                     <button
                       type="button"
-                      onClick={() => void act(() => api.resumeDownload(task.id))}
-                      className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
-                    >
-                      继续
-                    </button>
-                  )}
-                  {(task.status === 'running' || task.status === 'paused' || task.status === 'queued') && (
-                    <button
-                      type="button"
-                      onClick={() => void act(() => api.cancelDownload(task.id))}
+                      onClick={() => void act(() => api.deleteDownload(task.id))}
                       className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/10"
                     >
-                      取消
+                      删除
                     </button>
                   )}
                 </div>
@@ -199,7 +244,7 @@ export default function DownloadsView() {
                       ? 'bg-rose-400'
                       : task.status === 'done'
                         ? 'bg-emerald-400'
-                        : task.status === 'paused'
+                        : task.status === 'paused' || task.status === 'canceled'
                           ? 'bg-amber-400'
                           : 'bg-sky-500'
                   }`}

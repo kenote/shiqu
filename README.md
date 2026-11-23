@@ -24,6 +24,9 @@ PROPPATCH（props jsonb）、LOCK/UNLOCK（30 分钟，真执行：未带 token 
 ffmpeg 合流；进度同样走 SSE；视频缩略图由 downloader 里的 ffmpeg 抽帧，缓存在 `/data/thumb/<sha>.jpg`，
 网格视图直接显示。下一步 M6：限速、审计、备份、监控。
 
+**界面**：离线任务按「进行中 / 已完成」分组，已结束的任务可以删除记录；
+文件管理支持多选（复选框 / Ctrl·⌘ 点选 / 列表全选），批量移动与批量移到回收站。
+
 **预览**：图片 / 视频 / 音频 / PDF / 纯文本 / Markdown（渲染与源码切换，GFM 表格与任务列表，
 内容经 DOMPurify 清洗后才插入 DOM）。
 

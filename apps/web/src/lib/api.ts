@@ -219,7 +219,16 @@ export const api = {
     request<DownloadTask>(`/api/v1/downloads/${encodeURIComponent(id)}/resume`, { method: 'POST' }),
 
   cancelDownload: (id: string) =>
+    request<null>(`/api/v1/downloads/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+
+  deleteDownload: (id: string) =>
     request<null>(`/api/v1/downloads/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  batchNodes: (action: 'trash' | 'move', ids: string[], parentId?: string | null) =>
+    request<{ ok: number; failed: Array<{ id: string; message: string }> }>('/api/v1/nodes/batch', {
+      method: 'POST',
+      body: JSON.stringify({ action, ids, parentId: parentId ?? null }),
+    }),
 
   purgeNode: (id: string) =>
     request<{ freedBytes: number; removedBlobs: number }>(

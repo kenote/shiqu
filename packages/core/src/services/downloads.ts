@@ -312,6 +312,11 @@ async function sha256OfFile(file: string): Promise<string> {
   return hash.digest('hex');
 }
 
+export async function deleteDownloadTask(pool: Pool, userId: string, id: string): Promise<boolean> {
+  const result = await pool.query('delete from download_tasks where id = $1 and user_id = $2', [id, userId]);
+  return (result.rowCount ?? 0) > 0;
+}
+
 export async function cleanupTaskStaging(stagingDir: string): Promise<void> {
   await rm(stagingDir, { recursive: true, force: true }).catch(() => {});
 }

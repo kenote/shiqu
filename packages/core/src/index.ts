@@ -112,6 +112,7 @@ export {
   countRunningTasks,
   updateTask,
   replaceTaskFiles,
+  deleteDownloadTask,
   importStagedTree,
   cleanupTaskStaging,
   ensureStagingDir,

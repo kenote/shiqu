@@ -46,7 +46,9 @@ type ModalState =
   | { kind: 'delete'; node: NodeDto }
   | { kind: 'restore'; item: TrashItem }
   | { kind: 'purge'; item: TrashItem }
-  | { kind: 'share'; node: NodeDto };
+  | { kind: 'share'; node: NodeDto }
+  | { kind: 'batchMove' }
+  | { kind: 'batchDelete' };
 
 interface MenuState {
   x: number;
@@ -67,7 +69,7 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
   const [preview, setPreview] = useState<NodeDto | null>(null);
   const [modal, setModal] = useState<ModalState | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState('');
   const [dragging, setDragging] = useState(false);
   const [mode, setMode] = useState<'list' | 'grid'>(() => {
@@ -106,7 +108,7 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
 
   useEffect(() => {
     setSearch('');
-    setSelectedId(null);
+    setSelected(new Set());
   }, [folderId, view]);
 
   const updateTask = useCallback((key: string, patch: Partial<Task>) => {
@@ -176,6 +178,23 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
   const logout = async () => {
     await api.logout().catch(() => {});
     onLogout();
+  };
+
+  const toggle = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectNode = (node: NodeDto, event: React.MouseEvent) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey) {
+      toggle(node.id);
+      return;
+    }
+    setSelected(new Set([node.id]));
   };
 
   const openNode = (node: NodeDto) => {
@@ -290,6 +309,33 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
             <p className="mx-4 mt-4 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{error}</p>
           )}
 
+          {view === 'files' && selected.size > 0 && (
+            <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-white/10 bg-ink-900/95 px-4 py-2 backdrop-blur">
+              <span className="text-xs text-slate-300">已选 {selected.size} 项</span>
+              <button
+                type="button"
+                onClick={() => setModal({ kind: 'batchMove' })}
+                className="rounded border border-white/10 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/5"
+              >
+                移动到…
+              </button>
+              <button
+                type="button"
+                onClick={() => setModal({ kind: 'batchDelete' })}
+                className="rounded border border-rose-500/30 px-2.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/10"
+              >
+                移到回收站
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelected(new Set())}
+                className="ml-auto rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-white/5 hover:text-slate-300"
+              >
+                取消选择
+              </button>
+            </div>
+          )}
+
           {view === 'files' && (
             <>
               {data && filtered.length === 0 && (
@@ -304,8 +350,12 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
                 <FileBrowser
                   items={filtered}
                   mode={mode}
-                  selectedId={selectedId}
-                  onSelect={setSelectedId}
+                  selected={selected}
+                  onSelect={selectNode}
+                  onToggle={toggle}
+                  onToggleAll={(checked) =>
+                    setSelected(checked ? new Set(filtered.map((node) => node.id)) : new Set())
+                  }
                   onOpen={openNode}
                   onMenu={(node, x, y) => setMenu({ x, y, node })}
                 />
@@ -541,6 +591,65 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
       )}
 
       {modal?.kind === 'share' && <ShareDialog node={modal.node} onClose={() => setModal(null)} />}
+
+      {modal?.kind === 'batchMove' && (
+        <FolderPicker
+          startAt={null}
+          excludeId=""
+          onPick={(target) => {
+            const ids = [...selected];
+            void api
+              .batchNodes('move', ids, target)
+              .then(async (result) => {
+                if (result.failed.length > 0) {
+                  setError(`${result.failed.length} 项移动失败：${result.failed[0]!.message}`);
+                }
+                setSelected(new Set());
+                await refresh();
+              })
+              .catch((err: Error) => setError(err.message));
+            setModal(null);
+          }}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal?.kind === 'batchDelete' && (
+        <Modal title="批量删除" onClose={() => setModal(null)}>
+          <p className="text-sm text-slate-300">
+            选中的 {selected.size} 项将移到回收站，之后可以还原。
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setModal(null)}
+              className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const ids = [...selected];
+                void api
+                  .batchNodes('trash', ids)
+                  .then(async (result) => {
+                    if (result.failed.length > 0) {
+                      setError(`${result.failed.length} 项删除失败：${result.failed[0]!.message}`);
+                    }
+                    setSelected(new Set());
+                    await refresh();
+                  })
+                  .catch((err: Error) => setError(err.message));
+                setModal(null);
+              }}
+              className="rounded-md bg-rose-500 px-3 py-1.5 text-xs font-medium text-slate-950 hover:bg-rose-400"
+            >
+              移到回收站
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {modal?.kind === 'purge' && (
         <Modal title="彻底删除" onClose={() => setModal(null)}>

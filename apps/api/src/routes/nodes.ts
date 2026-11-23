@@ -1,4 +1,12 @@
-import { getAncestors, getNode, getRootNode, listChildren, reservedUploadBytes } from '@shiqu/core';
+import {
+  getAncestors,
+  getNode,
+  getRootNode,
+  listChildren,
+  moveNode,
+  reservedUploadBytes,
+  trashNode,
+} from '@shiqu/core';
 import { createReadStream, existsSync } from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -40,6 +48,49 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
         reservedBytes: reserved,
       },
     };
+  });
+
+  app.post('/api/v1/nodes/batch', async (request) => {
+    const user = requireUser(request);
+    const body = request.body as { action?: unknown; ids?: unknown; parentId?: unknown } | undefined;
+
+    const action = body?.action;
+    const ids = Array.isArray(body?.ids)
+      ? [...new Set(body.ids.filter((id): id is string => typeof id === 'string'))]
+      : [];
+
+    if (ids.length === 0) throw new ApiError(400, 'bad_request', '没有选中任何条目');
+    if (ids.length > 200) throw new ApiError(400, 'too_many', '一次最多处理 200 个条目');
+    if (action !== 'trash' && action !== 'move') {
+      throw new ApiError(400, 'bad_request', 'action 只能是 trash 或 move');
+    }
+
+    let targetParentId: string | null = null;
+    if (action === 'move') {
+      if (typeof body?.parentId !== 'string') throw new ApiError(400, 'bad_request', '移动需要 parentId');
+      targetParentId = assertUuid(body.parentId, 'parentId');
+      const parent = await getNode(ctx.pool, user.id, targetParentId);
+      if (!parent || !parent.isDir) throw new ApiError(404, 'not_found', '目标目录不存在');
+    }
+
+    const failed: Array<{ id: string; message: string }> = [];
+    let ok = 0;
+
+    for (const id of ids) {
+      try {
+        const nodeId = assertUuid(id, 'id');
+        if (action === 'trash') {
+          await trashNode(ctx.pool, { userId: user.id, nodeId });
+        } else {
+          await moveNode(ctx.pool, { userId: user.id, nodeId, parentId: targetParentId });
+        }
+        ok += 1;
+      } catch (err) {
+        failed.push({ id, message: (err as Error).message });
+      }
+    }
+
+    return { ok, failed };
   });
 
   app.get('/api/v1/nodes/:id/thumb', async (request, reply) => {

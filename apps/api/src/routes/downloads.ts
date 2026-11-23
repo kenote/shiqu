@@ -6,6 +6,7 @@ import {
   getDownloadTask,
   getNode,
   listDownloadTasks,
+  deleteDownloadTask,
   updateTask,
 } from '@shiqu/core';
 import { randomUUID } from 'node:crypto';
@@ -156,18 +157,23 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
     return getDownloadTask(ctx.pool, user.id, task.id);
   });
 
-  app.delete('/api/v1/downloads/:id', async (request, reply) => {
-    const user = requireUser(request);
-    const { id } = request.params as { id: string };
-    const task = await getDownloadTask(ctx.pool, user.id, assertUuid(id, 'id'));
-    if (!task) throw new ApiError(404, 'not_found', '任务不存在');
-
+  async function stopEngine(task: { id: string; engine: string; aria2Gid: string | null }): Promise<void> {
     if (task.engine === 'ytdlp') {
       await ytdlp.cancel(task.id).catch(() => {});
     } else if (task.aria2Gid) {
       await aria2.remove(task.aria2Gid).catch(() => {});
       await aria2.removeResult(task.aria2Gid).catch(() => {});
     }
+  }
+
+  // 取消：任务留在列表里，状态变 canceled
+  app.post('/api/v1/downloads/:id/cancel', async (request, reply) => {
+    const user = requireUser(request);
+    const { id } = request.params as { id: string };
+    const task = await getDownloadTask(ctx.pool, user.id, assertUuid(id, 'id'));
+    if (!task) throw new ApiError(404, 'not_found', '任务不存在');
+
+    await stopEngine(task);
     await updateTask(ctx.pool, task.id, {
       status: 'canceled',
       reservedBytes: 0,
@@ -175,6 +181,23 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
       finishedAt: new Date(),
     });
     await cleanupTaskStaging(path.join(ctx.storage.paths.downloads, task.id));
+
+    reply.code(204);
+    return null;
+  });
+
+  // 删除：把记录从列表里抹掉（还在跑就先停掉）
+  app.delete('/api/v1/downloads/:id', async (request, reply) => {
+    const user = requireUser(request);
+    const { id } = request.params as { id: string };
+    const task = await getDownloadTask(ctx.pool, user.id, assertUuid(id, 'id'));
+    if (!task) throw new ApiError(404, 'not_found', '任务不存在');
+
+    if (['queued', 'running', 'paused', 'importing'].includes(task.status)) {
+      await stopEngine(task);
+    }
+    await cleanupTaskStaging(path.join(ctx.storage.paths.downloads, task.id));
+    await deleteDownloadTask(ctx.pool, user.id, task.id);
 
     reply.code(204);
     return null;
