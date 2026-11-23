@@ -13,7 +13,9 @@
 回收站（软删 / 还原 / 彻底删除 + blob 引用回收）、配额回落。
 **M2b 完成**：分享链接（有效期 / 提取码 / 下载次数 / 撤销）、公开分享页与提取码校验、
 分享中的文件禁止删除、Range 请求不计次。
-下一步 M3：WebDAV。
+**M3a 完成**：WebDAV 只读——OPTIONS / PROPFIND（Depth 0·1，infinity 返回 403）/ GET·HEAD（含 Range）、
+应用专用密码认证（CLI 管理）、rclone 可挂载读取。
+下一步 M3b：WebDAV 写入（PUT/MKCOL/MOVE/COPY/DELETE/PROPPATCH/LOCK）。
 
 ## 快速开始
 
@@ -56,7 +58,25 @@ pnpm typecheck  # 全仓类型检查（会先构建 libs）
 ./scripts/smoke.sh        # M1：登录/断点续传/秒传/Range/配额，30 项
 ./scripts/smoke-tree.sh   # M2a：目录/移动/防环/回收站/配额回落，25 项
 ./scripts/smoke-share.sh  # M2b：分享/提取码/次数/撤销/过期/删除保护，24 项
+./scripts/smoke-webdav.sh # M3a：WebDAV 认证/PROPFIND/GET/Range，21 项
 ```
+
+## WebDAV（阶段 A）
+
+WebDAV 用**应用专用密码**，不是登录密码（客户端会明文存本地）。
+
+```bash
+docker exec shiqu-api node apps/api/dist/cli.js apppass create --email you@example.com --label rclone
+# 输出里 SECRET= 后面那串就是密码，只显示一次
+
+rclone lsd :webdav: \
+  --webdav-url http://<内网IP>:8080/dav \
+  --webdav-vendor other \
+  --webdav-user you@example.com \
+  --webdav-pass "$(rclone obscure '刚才的密码')"
+```
+
+先按只读用：M3a 只实现了 OPTIONS / PROPFIND / GET / HEAD，写入在 M3b。
 
 ## 已拍板
 

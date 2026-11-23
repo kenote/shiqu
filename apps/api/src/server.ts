@@ -17,6 +17,8 @@ import { registerContentRoutes } from './routes/content.js';
 import { registerHealth } from './routes/health.js';
 import { registerNodeRoutes } from './routes/nodes.js';
 import { registerShareRoutes } from './routes/shares.js';
+import { registerDavAuth } from './webdav/auth.js';
+import { registerWebdavRoutes } from './webdav/routes.js';
 import { registerTreeRoutes } from './routes/tree.js';
 import { registerUploadRoutes } from './routes/uploads.js';
 
@@ -59,6 +61,9 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     // 只限制 JSON 之类的普通请求；分片走自定义流式解析器，不受这个值约束
     bodyLimit: 1024 * 1024,
   });
+
+  // Fastify 默认只认标准 HTTP 动词；WebDAV 的 PROPFIND 需要显式登记（它在 http.METHODS 里）
+  app.addHttpMethod('PROPFIND', { hasBody: false });
 
   app.addHook('onSend', async (_request, reply, payload) => {
     reply.header('x-content-type-options', 'nosniff');
@@ -115,12 +120,14 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   });
 
   await registerAuth(app, ctx);
+  await registerDavAuth(app, ctx);
   await registerHealth(app, ctx);
   await registerAuthRoutes(app, ctx);
   await registerNodeRoutes(app, ctx);
   await registerUploadRoutes(app, ctx);
   await registerTreeRoutes(app, ctx);
   await registerShareRoutes(app, ctx);
+  await registerWebdavRoutes(app, ctx);
   await registerContentRoutes(app, ctx);
 
   const web = hasWebBuild(ctx.config.webDir);

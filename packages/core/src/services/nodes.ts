@@ -65,6 +65,14 @@ export async function listChildren(pool: Pool, userId: string, parentId: string 
   return rows.map(toNodeDto);
 }
 
+export async function getNodeByPath(pool: Pool, userId: string, path: string): Promise<NodeDto | null> {
+  const { rows } = await pool.query<NodeRow>(
+    `select ${COLUMNS} from nodes where user_id = $1 and path = $2 and trashed_at is null`,
+    [userId, path],
+  );
+  return rows[0] ? toNodeDto(rows[0]) : null;
+}
+
 export async function getRootNode(pool: Pool, userId: string): Promise<NodeDto | null> {
   const { rows } = await pool.query<NodeRow>(
     `select ${COLUMNS} from nodes where user_id = $1 and parent_id is null and path = '/' limit 1`,

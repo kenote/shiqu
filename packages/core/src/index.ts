@@ -26,6 +26,7 @@ export {
 export { createUser, findUserByEmail, countUsers, ensureRootNode, setPassword } from './services/users.js';
 export {
   getNode,
+  getNodeByPath,
   listChildren,
   getRootNode,
   countChildren,
@@ -78,3 +79,13 @@ export {
   type ShareResolveReason,
   type ShareErrorCode,
 } from './services/shares.js';
+
+export {
+  createAppPassword,
+  listAppPasswords,
+  revokeAppPassword,
+  verifyAppPassword,
+  APP_PASSWORD_LENGTH,
+  type AppPasswordDto,
+  type BasicVerifiedUser,
+} from './services/app-passwords.js';

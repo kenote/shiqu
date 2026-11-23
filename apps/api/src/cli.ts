@@ -1,11 +1,14 @@
 import {
+  createAppPassword,
   createPaths,
   createPool,
   createUser,
   findUserByEmail,
   LocalStorageDriver,
+  listAppPasswords,
   migrate,
   pingDb,
+  revokeAppPassword,
   setPassword,
   sweepStaging,
 } from '@shiqu/core';
@@ -144,8 +147,69 @@ async function main(): Promise<void> {
       return;
     }
 
+    case 'apppass': {
+      const action = process.argv[3] ?? 'create';
+      const email = flag('email');
+      if (!email) {
+        console.error('用法：apppass create|list|revoke --email <邮箱> [--label rclone] [--id <uuid>]');
+        process.exitCode = 2;
+        return;
+      }
+
+      await withPool(async (pool) => {
+        const user = await findUserByEmail(pool, email);
+        if (!user) {
+          console.error(`没有这个用户：${email}`);
+          process.exitCode = 1;
+          return;
+        }
+
+        if (action === 'create') {
+          const label = flag('label') ?? 'webdav';
+          const created = await createAppPassword(pool, { userId: user.id, label });
+          console.log(`已创建应用密码「${label}」`);
+          console.log(`  用户名：${user.email}`);
+          console.log(`  密码：${created.secret}`);
+          console.log('  只显示这一次，请立即保存。');
+          // 给脚本用的机器可读行
+          console.log(`SECRET=${created.secret}`);
+          return;
+        }
+
+        if (action === 'list') {
+          const items = await listAppPasswords(pool, user.id);
+          if (items.length === 0) {
+            console.log('没有生效中的应用密码');
+            return;
+          }
+          for (const item of items) {
+            console.log(
+              `${item.id}  ${item.label}  创建 ${item.createdAt.slice(0, 10)}  最近使用 ${item.lastUsedAt?.slice(0, 19) ?? '从未'}`,
+            );
+          }
+          return;
+        }
+
+        if (action === 'revoke') {
+          const id = flag('id');
+          if (!id) {
+            console.error('用法：apppass revoke --email <邮箱> --id <uuid>');
+            process.exitCode = 2;
+            return;
+          }
+          await revokeAppPassword(pool, user.id, id);
+          console.log(`已吊销 ${id}`);
+          return;
+        }
+
+        console.error(`未知 apppass 子命令：${action}`);
+        process.exitCode = 2;
+      });
+      return;
+    }
+
     default: {
-      console.error(`未知子命令：${command}\n可用：serve | migrate | gc | doctor | user`);
+      console.error(`未知子命令：${command}\n可用：serve | migrate | gc | doctor | user | apppass`);
       process.exitCode = 2;
     }
   }
