@@ -6,7 +6,42 @@
 
 ## 状态
 
-设计定稿（开发文档 v0.3），**M0 尚未开工**。
+**M0 已完成**：骨架、迁移、`/healthz`、存储自检、compose。
+下一步 M1：认证、分片上传/续传、下载与 Range/206。
+
+## 快速开始
+
+```bash
+cp .env.example .env      # 改掉两个 change-me
+docker compose up -d --build
+open http://localhost:8080          # 局域网用 http://<内网IP>:8080
+curl -s localhost:8080/healthz      # 自检：db、存储可写、磁盘水位
+```
+
+阶段 A 没有 TLS 和反代，**只在内网/VPN 里开**。公开访问前先看开发文档附录。
+
+## 本地开发
+
+```bash
+pnpm install
+pnpm build:libs                     # core/shared 先出 dist，api 依赖它
+
+# 起一个测试库
+docker run -d --name shiqu-pg -e POSTGRES_PASSWORD=test -e POSTGRES_USER=shiqu \
+  -e POSTGRES_DB=shiqu -p 127.0.0.1:5432:5432 postgres:17
+
+pnpm --filter @shiqu/api dev        # tsx watch，启动时自检 + 自动迁移
+pnpm dev:web                        # Vite :5173，代理 /api 到 :8080
+```
+
+常用：
+
+```bash
+pnpm doctor     # 打印配置、磁盘、rename 自检、库延迟、迁移数
+pnpm migrate    # 只跑迁移
+pnpm gc         # 手动清 staging 孤儿
+pnpm typecheck  # 全仓类型检查（会先构建 libs）
+```
 
 ## 已拍板
 
@@ -17,32 +52,26 @@
 | 并发 | 单实例；SSE、锁、限流都在进程内/PG |
 | 磁盘预留 | 不做种不占双份；BT 按 1.2×、视频合流按 2.2× |
 
-## 文档
-
-- [开发文档 v0.3](docs/个人云盘-开发文档-v0.3.md) —— 唯一规格
-- [v0.2 技术评审](docs/个人云盘-v0.2-技术评审.md) —— 问题清单与修订依据
-
-## 布局（规划）
+## 布局
 
 ```text
 shiqu/
 ├── apps/
-│   ├── api/          # Fastify：REST + /dav + SSE + 静态托管
+│   ├── api/          # Fastify：/healthz + 静态托管（/dav 在 M3）
 │   └── web/          # React + Vite + Tailwind
 ├── packages/
-│   ├── core/         # nodes/blobs 领域服务，REST 与 WebDAV 共用
-│   └── shared/       # 类型、DTO、校验
-├── migrations/       # SQL 迁移
+│   ├── core/         # config / db / migrate / StorageDriver / GC
+│   └── shared/       # 契约类型
+├── migrations/       # 0001_init.sql 起
 ├── docker/           # api.Dockerfile / downloader.Dockerfile
+├── scripts/          # egress.sh（出网策略）、downloader 入口
 ├── compose.yaml
 └── docs/
 ```
 
 约束：WebDAV 层不得直接 `import 'node:fs'`，只能经 `packages/core`；只有 core 知道 `blobs/`、`staging/` 路径。
 
-## 常用命令（M0 落地后）
+## 文档
 
-```bash
-docker compose up -d          # 起 api + downloader + postgres
-curl localhost:8080/healthz   # 自检：db、卷可写、剩余空间
-```
+- [开发文档 v0.3](docs/个人云盘-开发文档-v0.3.md) —— 唯一规格
+- [v0.2 技术评审](docs/个人云盘-v0.2-技术评审.md) —— 问题清单与修订依据

@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 
 # ---------- 构建：装依赖 + 建前端 + 编译后端 ----------
 FROM node:20-slim AS build

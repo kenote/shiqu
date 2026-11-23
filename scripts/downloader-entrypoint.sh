@@ -23,6 +23,7 @@ set -- \
   --save-session-interval=30 \
   --listen-port=6881-6999 \
   --enable-dht=true \
+  --disable-ipv6=true \
   --enable-peer-exchange=true \
   --bt-enable-lpd=true \
   --seed-time=0 \

@@ -15,7 +15,9 @@ if ! nft list ruleset >/dev/null 2>&1; then
   exit 0
 fi
 
-nft flush ruleset
+# 只重建自己的表。绝不能 nft flush ruleset：docker 在容器的 nat 表里
+# 为 127.0.0.11 的 DNS 写了 DNAT 规则，flush 会把名字解析一起干掉。
+nft delete table inet egress 2>/dev/null || true
 nft add table inet egress
 nft add chain inet egress output '{ type filter hook output priority 0; policy accept; }'
 
@@ -24,6 +26,10 @@ nft add rule inet egress output oif lo accept
 
 # 后端网段：api / postgres 的回调必须可达
 nft add rule inet egress output ip daddr "$BACKEND_CIDR" accept
+
+# docker 内嵌 DNS（127.0.0.11）落在 127/8 里，必须显式放行。
+# 注意不要写 dport 53：nat 的 DNAT 会把端口改成随机高位，匹配不到。
+nft add rule inet egress output ip daddr 127.0.0.11 accept
 
 # 私网 / CGNAT / 链路本地 / 回环
 for cidr in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 169.254.0.0/16 100.64.0.0/10 0.0.0.0/8; do
