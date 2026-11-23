@@ -62,8 +62,14 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     bodyLimit: 1024 * 1024,
   });
 
-  // Fastify 默认只认标准 HTTP 动词；WebDAV 的 PROPFIND 需要显式登记（它在 http.METHODS 里）
+  // Fastify 默认只认标准 HTTP 动词；WebDAV 的动词需要显式登记（它们都在 http.METHODS 里）
   app.addHttpMethod('PROPFIND', { hasBody: false });
+  app.addHttpMethod('MKCOL', { hasBody: false });
+  app.addHttpMethod('MOVE', { hasBody: false });
+  app.addHttpMethod('COPY', { hasBody: false });
+  app.addHttpMethod('PROPPATCH', { hasBody: true });
+  app.addHttpMethod('LOCK', { hasBody: true });
+  app.addHttpMethod('UNLOCK', { hasBody: false });
 
   app.addHook('onSend', async (_request, reply, payload) => {
     reply.header('x-content-type-options', 'nosniff');
@@ -72,6 +78,18 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
 
   // 分片请求体是裸字节流：直接把 raw stream 交给 handler，不缓冲
   app.addContentTypeParser('application/octet-stream', (_request, payload, done) => {
+    done(null, payload);
+  });
+
+  // WebDAV 的 XML 体（PROPPATCH / LOCK）按字符串收，限制 256KB
+  app.addContentTypeParser(
+    ['text/xml', 'application/xml'],
+    { parseAs: 'string', bodyLimit: 256 * 1024 },
+    (_request, body, done) => done(null, body),
+  );
+
+  // 其余类型一律当裸流（WebDAV PUT 会用各种 Content-Type）
+  app.addContentTypeParser('*', (_request, payload, done) => {
     done(null, payload);
   });
 

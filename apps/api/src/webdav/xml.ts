@@ -1,4 +1,4 @@
-import type { NodeDto } from '@shiqu/core';
+import type { DavLock, NodeDto } from '@shiqu/core';
 
 export function escapeXml(value: string): string {
   return value
@@ -29,7 +29,23 @@ export interface DavQuota {
   used: number;
 }
 
-function propXml(node: NodeDto, quota?: DavQuota): string {
+function activeLockXml(lock: DavLock, href: string): string {
+  const depth = lock.depth === -1 ? 'infinity' : '0';
+  const remaining = Math.max(1, Math.round((lock.expiresAt.getTime() - Date.now()) / 1000));
+  return (
+    '<D:activelock>' +
+    '<D:locktype><D:write/></D:locktype>' +
+    '<D:lockscope><D:exclusive/></D:lockscope>' +
+    `<D:depth>${depth}</D:depth>` +
+    (lock.owner ? `<D:owner>${escapeXml(lock.owner)}</D:owner>` : '<D:owner/>') +
+    `<D:timeout>Second-${remaining}</D:timeout>` +
+    `<D:locktoken><D:href>${escapeXml(lock.token)}</D:href></D:locktoken>` +
+    `<D:lockroot><D:href>${escapeXml(href)}</D:href></D:lockroot>` +
+    '</D:activelock>'
+  );
+}
+
+function propXml(node: NodeDto, quota?: DavQuota, locks: DavLock[] = []): string {
   const parts: string[] = [];
   parts.push(`<D:displayname>${escapeXml(node.name)}</D:displayname>`);
   parts.push(
@@ -37,8 +53,14 @@ function propXml(node: NodeDto, quota?: DavQuota): string {
   );
   parts.push(`<D:getlastmodified>${httpDate(node.updatedAt)}</D:getlastmodified>`);
   parts.push(`<D:creationdate>${new Date(node.createdAt).toISOString()}</D:creationdate>`);
-  parts.push('<D:supportedlock/>');
-  parts.push('<D:lockdiscovery/>');
+  parts.push(
+    '<D:supportedlock><D:lockentry><D:lockscope><D:exclusive/></D:lockscope>' +
+      '<D:locktype><D:write/></D:locktype></D:lockentry></D:supportedlock>',
+  );
+  const href = davHref(node.path, node.isDir);
+  parts.push(
+    `<D:lockdiscovery>${locks.map((lock) => activeLockXml(lock, href)).join('')}</D:lockdiscovery>`,
+  );
 
   if (!node.isDir) {
     parts.push(`<D:getcontentlength>${node.size}</D:getcontentlength>`);
@@ -58,17 +80,19 @@ export interface DavEntry {
   node: NodeDto;
   /** 只在集合上带配额 */
   quota?: DavQuota;
+  /** 影响该节点的锁 */
+  locks?: DavLock[];
 }
 
 export function multistatus(entries: DavEntry[]): string {
   const responses = entries
-    .map(({ node, quota }) => {
+    .map(({ node, quota, locks }) => {
       const href = davHref(node.path, node.isDir);
       return (
         '<D:response>' +
         `<D:href>${escapeXml(href)}</D:href>` +
         '<D:propstat>' +
-        `<D:prop>${propXml(node, node.isDir ? quota : undefined)}</D:prop>` +
+        `<D:prop>${propXml(node, node.isDir ? quota : undefined, locks)}</D:prop>` +
         '<D:status>HTTP/1.1 200 OK</D:status>' +
         '</D:propstat>' +
         '</D:response>'

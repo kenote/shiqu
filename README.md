@@ -15,7 +15,9 @@
 分享中的文件禁止删除、Range 请求不计次。
 **M3a 完成**：WebDAV 只读——OPTIONS / PROPFIND（Depth 0·1，infinity 返回 403）/ GET·HEAD（含 Range）、
 应用专用密码认证（CLI 管理）、rclone 可挂载读取。
-下一步 M3b：WebDAV 写入（PUT/MKCOL/MOVE/COPY/DELETE/PROPPATCH/LOCK）。
+**M3b 完成**：WebDAV 写入——PUT（新建/覆盖）、MKCOL、MOVE、COPY（含 Depth 0 / 递归）、DELETE（进回收站）、
+PROPPATCH（props jsonb）、LOCK/UNLOCK（30 分钟，真执行：未带 token 的写入返回 423）。
+下一步 M4：离线下载（aria2）。
 
 **预览**：图片 / 视频 / 音频 / PDF / 纯文本 / Markdown（渲染与源码切换，GFM 表格与任务列表，
 内容经 DOMPurify 清洗后才插入 DOM）。
@@ -61,7 +63,8 @@ pnpm typecheck  # 全仓类型检查（会先构建 libs）
 ./scripts/smoke.sh        # M1：登录/断点续传/秒传/Range/配额，30 项
 ./scripts/smoke-tree.sh   # M2a：目录/移动/防环/回收站/配额回落，25 项
 ./scripts/smoke-share.sh  # M2b：分享/提取码/次数/撤销/过期/删除保护，24 项
-./scripts/smoke-webdav.sh # M3a：WebDAV 认证/PROPFIND/GET/Range，21 项
+./scripts/smoke-webdav.sh       # M3a：WebDAV 认证/PROPFIND/GET/Range，21 项
+./scripts/smoke-webdav-write.sh # M3b：WebDAV 写入/复制/移动/锁，27 项
 ```
 
 ## WebDAV（阶段 A）
@@ -79,7 +82,15 @@ rclone lsd :webdav: \
   --webdav-pass "$(rclone obscure '刚才的密码')"
 ```
 
-先按只读用：M3a 只实现了 OPTIONS / PROPFIND / GET / HEAD，写入在 M3b。
+已支持读写：`OPTIONS GET HEAD PROPFIND PUT MKCOL DELETE MOVE COPY PROPPATCH LOCK UNLOCK`。
+
+几个行为约定：
+
+- `DELETE` 一律进回收站（集合递归），不是物理删除
+- `MOVE`/`COPY` 的 `Destination` 必须同源且在 `/dav` 下，跨站直接 502
+- 覆盖写入 = 换 blob：新内容入账、旧 blob 引用减一，节点路径不变
+- `LOCK` 是真执行：锁住后不带 `If: (<token>)` 的 PUT/DELETE/MOVE 返回 423，30 分钟自动过期
+- Windows 资源管理器的 50MB 上限与明文 Basic 限制仍然存在，等上 TLS 后再验收
 
 ## 已拍板
 

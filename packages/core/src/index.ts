@@ -89,3 +89,17 @@ export {
   type AppPasswordDto,
   type BasicVerifiedUser,
 } from './services/app-passwords.js';
+
+export { putFile, PutError, type PutResult } from './services/put.js';
+export { copyNode, CopyError } from './services/copy.js';
+export {
+  createLock,
+  refreshLock,
+  releaseLock,
+  locksAffecting,
+  locksInSubtree,
+  listActiveLocks,
+  lockAppliesTo,
+  purgeExpiredLocks,
+  type DavLock,
+} from './services/locks.js';
