@@ -1,5 +1,6 @@
 import fastifyStatic from '@fastify/static';
 import {
+  CookieError,
   ImportError,
   InvalidNameError,
   NodeError,
@@ -15,6 +16,7 @@ import { registerAuth } from './plugins/auth.js';
 import { registerAppPasswordRoutes } from './routes/app-passwords.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerContentRoutes } from './routes/content.js';
+import { registerCookieRoutes } from './routes/cookies.js';
 import { registerHealth } from './routes/health.js';
 import { registerMetricsRoute } from './routes/metrics.js';
 import { registerNodeRoutes } from './routes/nodes.js';
@@ -110,6 +112,9 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
       const status = error.code === 'name_taken' ? 409 : error.code === 'parent_not_found' ? 404 : 400;
       return reply.code(status).send({ error: error.code, message: error.message });
     }
+    if (error instanceof CookieError) {
+      return reply.code(error.code === 'too_large' ? 413 : 400).send({ error: error.code, message: error.message });
+    }
     if (error instanceof NodeError) {
       const status =
         error.code === 'not_found'
@@ -146,6 +151,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   await registerMetricsRoute(app, ctx);
   await registerAuthRoutes(app, ctx);
   await registerAppPasswordRoutes(app, ctx);
+  await registerCookieRoutes(app, ctx);
   await registerNodeRoutes(app, ctx);
   await registerUploadRoutes(app, ctx);
   await registerTreeRoutes(app, ctx);

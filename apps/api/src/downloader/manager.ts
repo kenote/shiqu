@@ -7,6 +7,8 @@ import {
   replaceTaskFiles,
   updateTask,
 } from '@shiqu/core';
+import { rm } from 'node:fs/promises';
+import path from 'node:path';
 import type { AppContext } from '../server.js';
 import { Aria2Client, type Aria2Status } from './aria2.js';
 import { YtdlpClient } from './ytdlp.js';
@@ -46,6 +48,10 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void } {
     void tick();
   }, 2000);
   timer.unref();
+
+  const removeCookies = async (taskId: string): Promise<void> => {
+    await rm(path.join(ctx.storage.paths.staging, 'cookies', `${taskId}.txt`), { force: true }).catch(() => {});
+  };
 
   async function tick(): Promise<void> {
     if (busy) return;
@@ -198,9 +204,11 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void } {
           finishedAt: new Date(),
         });
         await cleanupTaskStaging(task.staging_dir ?? '');
+        await removeCookies(task.id);
         break;
       case 'canceled':
         await updateTask(ctx.pool, task.id, { status: 'canceled', reservedBytes: 0, finishedAt: new Date() });
+        await removeCookies(task.id);
         break;
       default:
         if (task.status !== 'running') await updateTask(ctx.pool, task.id, { status: 'running' });
@@ -259,6 +267,7 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void } {
         finishedAt: new Date(),
       });
       await cleanupTaskStaging(task.staging_dir ?? '');
+      await removeCookies(task.id);
       console.log(`[shiqu] 下载完成：${task.id} → ${result.fileCount} 个文件`);
     } catch (err) {
       await updateTask(ctx.pool, task.id, {
@@ -268,6 +277,7 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void } {
         finishedAt: new Date(),
       });
       await cleanupTaskStaging(task.staging_dir ?? '');
+      await removeCookies(task.id);
     }
   }
 

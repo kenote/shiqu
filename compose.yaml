@@ -20,6 +20,7 @@ services:
       AUTO_MIGRATE: "true"
       LOG_LEVEL: ${LOG_LEVEL:-info}
       APP_SECRET: ${APP_SECRET:-shiqu-dev-secret-change-me}
+      COOKIE_SECRET: ${COOKIE_SECRET:-}
       ARIA2_RPC_URL: http://downloader:6800/jsonrpc
       ARIA2_RPC_SECRET: ${ARIA2_RPC_SECRET:?需要在 .env 设置 ARIA2_RPC_SECRET}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?需要在 .env 设置 INTERNAL_TOKEN}

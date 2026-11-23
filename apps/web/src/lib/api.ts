@@ -119,6 +119,12 @@ export interface AuditItem {
   at: string;
 }
 
+export interface CookieStatus {
+  configured: boolean;
+  domains: number;
+  updatedAt: string | null;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -261,6 +267,28 @@ export const api = {
     request<null>(`/api/v1/app-passwords/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   listAudit: (limit = 50) => request<{ items: AuditItem[] }>(`/api/v1/audit?limit=${limit}`),
+
+  cookieStatus: () => request<CookieStatus>('/api/v1/cookies'),
+
+  saveCookies: (text: string) =>
+    fetch('/api/v1/cookies', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'text/plain' },
+      body: text,
+    }).then(async (response) => {
+      const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!response.ok) {
+        throw new ApiError(
+          response.status,
+          String(data.error ?? 'cookie_failed'),
+          String(data.message ?? '保存失败'),
+        );
+      }
+      return data as unknown as CookieStatus;
+    }),
+
+  deleteCookies: () => request<null>('/api/v1/cookies', { method: 'DELETE' }),
 
   purgeNode: (id: string) =>
     request<{ freedBytes: number; removedBlobs: number }>(

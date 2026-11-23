@@ -34,10 +34,10 @@ export class YtdlpClient {
     return data as T;
   }
 
-  start(taskId: string, url: string, dir: string): Promise<{ ok: boolean }> {
+  start(taskId: string, url: string, dir: string, cookiesPath?: string | null): Promise<{ ok: boolean }> {
     return this.call('/ytdlp', {
       method: 'POST',
-      body: JSON.stringify({ taskId, url, dir }),
+      body: JSON.stringify({ taskId, url, dir, cookiesPath: cookiesPath ?? null }),
     });
   }
 

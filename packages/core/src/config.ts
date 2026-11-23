@@ -43,6 +43,8 @@ export interface AppConfig {
   downloadUserLimit: number;
   /** 分享提取码的 pepper */
   appSecret: string;
+  /** cookies 加密密钥（建议与 APP_SECRET 分开） */
+  cookieSecret: string;
   /** 新用户默认配额（字节） */
   defaultQuotaBytes: number;
   /** 首次启动自动建管理员（可选） */
@@ -122,6 +124,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     downloadGlobalLimit: readInt(env, 'DOWNLOAD_GLOBAL_LIMIT', 3, { min: 1, max: 20 }),
     downloadUserLimit: readInt(env, 'DOWNLOAD_USER_LIMIT', 2, { min: 1, max: 20 }),
     appSecret: env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',
+    cookieSecret: env.COOKIE_SECRET?.trim() || env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',
     defaultQuotaBytes: readInt(env, 'DEFAULT_QUOTA_BYTES', 100 * 1024 ** 3, {
       min: 1024 ** 2,
       max: Number.MAX_SAFE_INTEGER,

@@ -1,6 +1,7 @@
 import {
   cleanupTaskStaging,
   countRunningTasks,
+  decryptCookies,
   createDownloadTask,
   ensureStagingDir,
   getDownloadTask,
@@ -10,6 +11,7 @@ import {
   updateTask,
 } from '@shiqu/core';
 import { randomUUID } from 'node:crypto';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { Aria2Client } from '../downloader/aria2.js';
@@ -90,7 +92,21 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
 
     try {
       if (engine === 'ytdlp') {
-        await ytdlp.start(id, source, stagingDir);
+        // cookies 只用于这个任务：解密到 staging/cookies/<id>.txt，任务结束即删
+        let cookiesPath: string | null = null;
+        const jar = await decryptCookies(ctx.pool, user.id, ctx.config.cookieSecret);
+        if (jar) {
+          const dir = path.join(ctx.storage.paths.staging, 'cookies');
+          await mkdir(dir, { recursive: true });
+          cookiesPath = path.join(dir, `${id}.txt`);
+          await writeFile(cookiesPath, jar, { mode: 0o600 });
+        }
+        try {
+          await ytdlp.start(id, source, stagingDir, cookiesPath);
+        } catch (err) {
+          if (cookiesPath) await rm(cookiesPath, { force: true }).catch(() => {});
+          throw err;
+        }
         await updateTask(ctx.pool, id, { status: 'running' });
       } else {
         const gid = await aria2.addUri([source], {
@@ -181,6 +197,7 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
       finishedAt: new Date(),
     });
     await cleanupTaskStaging(path.join(ctx.storage.paths.downloads, task.id));
+    await rm(path.join(ctx.storage.paths.staging, 'cookies', `${task.id}.txt`), { force: true }).catch(() => {});
 
     reply.code(204);
     return null;
@@ -197,6 +214,7 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
       await stopEngine(task);
     }
     await cleanupTaskStaging(path.join(ctx.storage.paths.downloads, task.id));
+    await rm(path.join(ctx.storage.paths.staging, 'cookies', `${task.id}.txt`), { force: true }).catch(() => {});
     await deleteDownloadTask(ctx.pool, user.id, task.id);
 
     reply.code(204);

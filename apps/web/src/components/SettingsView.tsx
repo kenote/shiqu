@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type AppPassword, type AuditItem, type Me } from '../lib/api.js';
+import { api, type AppPassword, type AuditItem, type CookieStatus, type Me } from '../lib/api.js';
 import { formatDate } from '../lib/upload.js';
 
 const ACTION_LABELS: Record<string, string> = {
@@ -56,6 +56,7 @@ export default function SettingsView({ me }: { me: Me }) {
   const [audit, setAudit] = useState<AuditItem[] | null>(null);
   const [label, setLabel] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
+  const [cookies, setCookies] = useState<CookieStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -66,6 +67,7 @@ export default function SettingsView({ me }: { me: Me }) {
     ]);
     setPasswords(pwd.items);
     setAudit(logs.items);
+    setCookies(await api.cookieStatus().catch(() => null));
   }, []);
 
   useEffect(() => {
@@ -105,6 +107,62 @@ export default function SettingsView({ me }: { me: Me }) {
           rclone 示例：rclone lsd :webdav: --webdav-url {webdavUrl} --webdav-vendor other
           --webdav-user {me.email} --webdav-pass &quot;$(rclone obscure 密码)&quot;。
           阶段 A 没有 TLS，Windows 资源管理器会拒绝明文 Basic，建议先用 rclone / RaiDrive。
+        </p>
+      </Section>
+
+      <Section
+        title="站点 Cookies（yt-dlp）"
+        hint="需要登录的视频站（B站会员、YouTube 私有视频等）可以用 cookies.txt。文件用 AES-256-GCM 加密存库，任务结束即删除临时明文。"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="cursor-pointer rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/5">
+            选择 cookies.txt
+            <input
+              type="file"
+              accept=".txt,text/plain"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                void file.text().then(async (text) => {
+                  try {
+                    const status = await api.saveCookies(text);
+                    setCookies(status);
+                    setError(null);
+                    await refresh();
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : '保存失败');
+                  }
+                });
+              }}
+            />
+          </label>
+          {cookies?.configured && (
+            <button
+              type="button"
+              onClick={() =>
+                void api
+                  .deleteCookies()
+                  .then(async () => {
+                    setCookies({ configured: false, domains: 0, updatedAt: null });
+                    await refresh();
+                  })
+                  .catch((err: Error) => setError(err.message))
+              }
+              className="rounded border border-rose-500/30 px-2.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/10"
+            >
+              删除 cookies
+            </button>
+          )}
+          <span className="text-[11px] text-slate-500">
+            {cookies?.configured
+              ? `已配置 ${cookies.domains} 个域名${cookies.updatedAt ? ` · 更新于 ${formatDate(cookies.updatedAt)}` : ''}`
+              : '尚未配置'}
+          </span>
+        </div>
+        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+          只支持 Netscape 格式（浏览器扩展导出的 cookies.txt）。别用主账号；被风控的风险自负。
         </p>
       </Section>
 

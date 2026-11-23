@@ -124,3 +124,13 @@ export {
   type DownloadStatus,
   type DownloadEngine,
 } from './services/downloads.js';
+
+export {
+  setCookies,
+  getCookieStatus,
+  decryptCookies,
+  deleteCookies,
+  parseCookieFile,
+  CookieError,
+  type CookieStatus,
+} from './services/cookies.js';

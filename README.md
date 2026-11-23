@@ -21,6 +21,7 @@ PROPPATCH（props jsonb）、LOCK/UNLOCK（30 分钟，真执行：未带 token 
 完成后自动导入到指定目录（多文件自动建目录），SSE 推送进度，支持暂停/继续/取消、
 并发上限（全局 3 / 单用户 2）、每日任务数上限、重复链接拦截。
 **M5 完成**：视频站走 yt-dlp（YouTube / B站 / Vimeo 等自动识别，也可显式 `kind: video`），
+支持导入站点 cookies（Netscape 格式，AES-256-GCM 加密存库，任务结束即删临时明文），
 ffmpeg 合流；进度同样走 SSE；视频缩略图由 downloader 里的 ffmpeg 抽帧，缓存在 `/data/thumb/<sha>.jpg`，
 网格视图直接显示。**M6 完成**：单用户下载限速（令牌桶，覆盖 Web / 分享 / WebDAV GET）、审计日志（登录、分享、WebDAV 写操作、
 批量操作）、`/metrics` Prometheus 指标、`scripts/backup.sh` 备份、回收站 30 天自动清理、
@@ -78,6 +79,7 @@ pnpm typecheck  # 全仓类型检查（会先构建 libs）
 ./scripts/smoke-webdav-write.sh # M3b：WebDAV 写入/复制/移动/锁，27 项
 ./scripts/smoke-downloads.sh    # M4：离线下载/SSRF/并发/SSE，10 项
 ./scripts/smoke-m5.sh           # M5：yt-dlp 下载/入库/缩略图，7 项
+./scripts/smoke-cookies.sh      # M5b：cookies 格式/加密存储/删除，7 项
 ```
 
 ## WebDAV（阶段 A）
@@ -133,7 +135,9 @@ curl -s -b cookie localhost:8080/api/v1/audit?limit=50
 （含 DNS 解析后落在私网的情况）。
 
 视频站由 downloader 里的 `control.py` 驱动 yt-dlp（端口 6900，同样只在 backend 内网，
-带 `INTERNAL_TOKEN`）。需要登录的站点目前**还不支持导入 cookies**，这是 M5 的遗留项。
+带 `INTERNAL_TOKEN`）。需要登录的站点在「设置 → 站点 Cookies」上传 `cookies.txt`；
+文件加密存库，创建任务时解密到 `staging/cookies/<taskId>.txt`（0600），任务结束即删。
+加密密钥用 `COOKIE_SECRET`（缺省回退 `APP_SECRET`）。
 
 ## 已拍板
 

@@ -23,7 +23,7 @@ def task_snapshot(task_id):
         return dict(task) if task else None
 
 
-def run_ytdlp(task_id, url, outdir):
+def run_ytdlp(task_id, url, outdir, cookies_path=None):
     os.makedirs(outdir, exist_ok=True)
     cmd = [
         "yt-dlp",
@@ -37,6 +37,8 @@ def run_ytdlp(task_id, url, outdir):
         "download:%(progress.downloaded_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s",
         url,
     ]
+    if cookies_path:
+        cmd[1:1] = ["--cookies", cookies_path]
     try:
         proc = subprocess.Popen(
             cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
@@ -148,12 +150,15 @@ class Handler(BaseHTTPRequestHandler):
             outdir = body.get("dir")
             if not all([task_id, url, outdir]):
                 return self._send(400, {"error": "missing_fields"})
+            cookies_path = body.get("cookiesPath")
             with LOCK:
                 TASKS[task_id] = {
                     "status": "running", "downloaded": 0, "total": None,
                     "speed": 0, "error": None, "started": time.time(),
                 }
-            threading.Thread(target=run_ytdlp, args=(task_id, url, outdir), daemon=True).start()
+            threading.Thread(
+                target=run_ytdlp, args=(task_id, url, outdir, cookies_path), daemon=True
+            ).start()
             return self._send(200, {"ok": True})
 
         if path == "/thumb":
