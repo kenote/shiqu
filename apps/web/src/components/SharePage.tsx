@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, type PublicShareMeta } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
 import { CloudIcon, DownloadIcon } from './icons.js';
+import Markdown from './Markdown.js';
 
 type PageState = 'loading' | 'ready' | 'need-code' | 'error';
 
@@ -11,6 +12,7 @@ export default function SharePage({ token }: { token: string }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [text, setText] = useState<string | null>(null);
 
   const load = useCallback(
     async (candidate?: string) => {
@@ -54,6 +56,25 @@ export default function SharePage({ token }: { token: string }) {
   const isVideo = meta?.mime?.startsWith('video/');
   const isAudio = meta?.mime?.startsWith('audio/');
   const isPdf = meta?.mime === 'application/pdf';
+  const isMarkdown =
+    Boolean(meta) && (Boolean(meta?.mime?.startsWith('text/markdown')) || /\.(md|markdown|mdown|mkd|mdx)$/i.test(meta!.name));
+  const isText = Boolean(meta) && (isMarkdown || Boolean(meta?.mime?.startsWith('text/')) || meta?.mime === 'application/json');
+
+  useEffect(() => {
+    if (!isText || !meta) return;
+    let alive = true;
+    fetch(url)
+      .then((response) => response.text())
+      .then((value) => {
+        if (alive) setText(value);
+      })
+      .catch(() => {
+        if (alive) setText('读取失败');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isText, meta, url]);
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-ink-950 px-4 py-10">
@@ -123,7 +144,20 @@ export default function SharePage({ token }: { token: string }) {
                 {isVideo && <video src={url} controls playsInline className="mx-auto max-h-[60vh] w-full rounded-lg" />}
                 {isAudio && <audio src={url} controls className="mx-auto w-full max-w-xl" />}
                 {isPdf && <iframe src={url} title={meta.name} className="h-[60vh] w-full rounded-lg bg-white" />}
-                {!isImage && !isVideo && !isAudio && !isPdf && (
+                {isText && (
+                  <div className="mx-auto max-h-[60vh] w-full max-w-3xl overflow-auto rounded-lg bg-ink-900/70 px-6 py-5">
+                    {isMarkdown ? (
+                      text === null ? (
+                        <p className="text-sm text-slate-500">读取中…</p>
+                      ) : (
+                        <Markdown text={text} />
+                      )
+                    ) : (
+                      <pre className="whitespace-pre-wrap font-mono text-xs text-slate-300">{text ?? '读取中…'}</pre>
+                    )}
+                  </div>
+                )}
+                {!isImage && !isVideo && !isAudio && !isPdf && !isText && (
                   <p className="py-12 text-center text-sm text-slate-500">这个文件类型不支持在线预览，请直接下载。</p>
                 )}
               </div>

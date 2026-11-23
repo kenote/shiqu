@@ -9,7 +9,11 @@ const TYPES: Record<string, string> = {
   heic: 'image/heic',
   pdf: 'application/pdf',
   txt: 'text/plain; charset=utf-8',
-  md: 'text/plain; charset=utf-8',
+  md: 'text/markdown; charset=utf-8',
+  markdown: 'text/markdown; charset=utf-8',
+  mdx: 'text/markdown; charset=utf-8',
+  mdown: 'text/markdown; charset=utf-8',
+  mkd: 'text/markdown; charset=utf-8',
   log: 'text/plain; charset=utf-8',
   json: 'application/json',
   csv: 'text/csv; charset=utf-8',
@@ -45,6 +49,7 @@ export const INLINE_SAFE = new Set([
   'audio/ogg',
   'application/pdf',
   'text/plain; charset=utf-8',
+  'text/markdown; charset=utf-8',
 ]);
 
 export function guessMime(name: string): string {

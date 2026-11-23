@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react';
 import { api, type NodeDto } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
+import Markdown from './Markdown.js';
 
 const TEXT_PREVIEW_LIMIT = 512 * 1024;
+const MARKDOWN_RE = /\.(md|markdown|mdown|mkd|mdx)$/i;
 
 export default function Preview({ node, onClose }: { node: NodeDto; onClose: () => void }) {
   const mime = node.mime ?? 'application/octet-stream';
   const url = api.contentUrl(node);
   const [text, setText] = useState<string | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
+  const [mode, setMode] = useState<'rendered' | 'source'>('rendered');
 
-  const isText = mime.startsWith('text/plain') || mime === 'application/json' || mime.startsWith('text/');
+  const isMarkdown = mime.startsWith('text/markdown') || MARKDOWN_RE.test(node.name);
+  const isText = isMarkdown || mime.startsWith('text/') || mime === 'application/json';
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -37,10 +41,7 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
   }, [isText, url]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col bg-black/80 p-4 backdrop-blur-sm sm:p-8"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex flex-col bg-black/80 p-4 backdrop-blur-sm sm:p-8" onClick={onClose}>
       <div
         className="mx-auto flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-white/10 bg-ink-900"
         onClick={(event) => event.stopPropagation()}
@@ -53,6 +54,28 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {isMarkdown && (
+              <div className="flex items-center gap-1 rounded-lg border border-white/10 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setMode('rendered')}
+                  className={`rounded px-2 py-0.5 text-[11px] ${
+                    mode === 'rendered' ? 'bg-white/10 text-slate-100' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  渲染
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('source')}
+                  className={`rounded px-2 py-0.5 text-[11px] ${
+                    mode === 'source' ? 'bg-white/10 text-slate-100' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  源码
+                </button>
+              </div>
+            )}
             <a
               href={api.contentUrl(node, true)}
               className="rounded-md border border-white/10 px-3 py-1 text-xs text-slate-300 hover:bg-white/5"
@@ -69,30 +92,33 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
           </div>
         </header>
 
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-black/40 p-4">
+        <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto bg-black/40 p-4">
           {mime.startsWith('image/') && (
             <img src={url} alt={node.name} className="max-h-full max-w-full object-contain" />
           )}
-          {mime.startsWith('video/') && (
-            <video src={url} controls playsInline className="max-h-full w-full" />
-          )}
+          {mime.startsWith('video/') && <video src={url} controls playsInline className="max-h-full w-full" />}
           {mime.startsWith('audio/') && <audio src={url} controls className="w-full max-w-xl" />}
           {mime === 'application/pdf' && (
             <iframe src={url} title={node.name} className="h-full w-full rounded-md bg-white" />
           )}
-          {isText && !mime.startsWith('image/') && (
-            <pre className="h-full w-full overflow-auto rounded-md bg-ink-950 p-4 text-xs leading-relaxed text-slate-300">
+
+          {isText && isMarkdown && mode === 'rendered' && (
+            <div className="w-full rounded-lg bg-ink-900/60 px-6 py-5">
+              {textError ?? (text === null ? <p className="text-sm text-slate-500">读取中…</p> : <Markdown text={text} />)}
+            </div>
+          )}
+          {isText && (!isMarkdown || mode === 'source') && (
+            <pre className="h-full w-full overflow-auto rounded-md bg-ink-950 p-4 font-mono text-xs leading-relaxed text-slate-300">
               {textError ?? text ?? '读取中…'}
             </pre>
           )}
+
           {!mime.startsWith('image/') &&
             !mime.startsWith('video/') &&
             !mime.startsWith('audio/') &&
             mime !== 'application/pdf' &&
             !isText && (
-              <p className="text-sm text-slate-400">
-                这个类型不支持在线预览，点右上角「下载」取回。
-              </p>
+              <p className="text-sm text-slate-400">这个类型不支持在线预览，点右上角「下载」取回。</p>
             )}
         </div>
       </div>

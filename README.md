@@ -17,6 +17,9 @@
 应用专用密码认证（CLI 管理）、rclone 可挂载读取。
 下一步 M3b：WebDAV 写入（PUT/MKCOL/MOVE/COPY/DELETE/PROPPATCH/LOCK）。
 
+**预览**：图片 / 视频 / 音频 / PDF / 纯文本 / Markdown（渲染与源码切换，GFM 表格与任务列表，
+内容经 DOMPurify 清洗后才插入 DOM）。
+
 ## 快速开始
 
 ```bash
