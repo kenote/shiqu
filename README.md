@@ -11,7 +11,9 @@
 下载与 `Range`/`206`/`416`/`If-Range`/`ETag`、配额与预留、文件列表与预览。
 **M2a 完成**：目录树与面包屑、新建文件夹、重命名/移动（防环、子树路径整体重写）、
 回收站（软删 / 还原 / 彻底删除 + blob 引用回收）、配额回落。
-下一步 M2b：分享链接；之后 M3 WebDAV。
+**M2b 完成**：分享链接（有效期 / 提取码 / 下载次数 / 撤销）、公开分享页与提取码校验、
+分享中的文件禁止删除、Range 请求不计次。
+下一步 M3：WebDAV。
 
 ## 快速开始
 
@@ -52,7 +54,8 @@ pnpm migrate    # 只跑迁移
 pnpm gc         # 手动清 staging 孤儿
 pnpm typecheck  # 全仓类型检查（会先构建 libs）
 ./scripts/smoke.sh        # M1：登录/断点续传/秒传/Range/配额，30 项
-./scripts/smoke-tree.sh   # M2：目录/移动/防环/回收站/配额回落，25 项
+./scripts/smoke-tree.sh   # M2a：目录/移动/防环/回收站/配额回落，25 项
+./scripts/smoke-share.sh  # M2b：分享/提取码/次数/撤销/过期/删除保护，24 项
 ```
 
 ## 已拍板

@@ -19,6 +19,7 @@ services:
       WEB_DIR: /app/public
       AUTO_MIGRATE: "true"
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_SECRET: ${APP_SECRET:-shiqu-dev-secret-change-me}
       SHIQ_ADMIN_EMAIL: ${SHIQ_ADMIN_EMAIL:-}
       SHIQ_ADMIN_PASSWORD: ${SHIQ_ADMIN_PASSWORD:-}
       DEFAULT_QUOTA_BYTES: ${DEFAULT_QUOTA_BYTES:-107374182400}

@@ -55,6 +55,32 @@ export interface UploadSession {
   expiresAt: string;
 }
 
+export interface ShareItem {
+  id: string;
+  token: string;
+  url: string;
+  nodeId: string;
+  nodeName: string;
+  nodeSize: number;
+  nodeMime: string | null;
+  hasCode: boolean;
+  expiresAt: string | null;
+  maxDownloads: number | null;
+  downloadCount: number;
+  createdAt: string;
+}
+
+export interface PublicShareMeta {
+  name: string;
+  size: number;
+  mime: string | null;
+  hasCode: boolean;
+  expiresAt: string | null;
+  maxDownloads: number | null;
+  downloadCount: number;
+  remainingDownloads: number | null;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -134,6 +160,30 @@ export const api = {
 
   restoreNode: (id: string) =>
     request<NodeDto>(`/api/v1/trash/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+
+  listShares: () => request<{ items: ShareItem[] }>('/api/v1/shares'),
+
+  createShare: (input: {
+    nodeId: string;
+    code?: string | null;
+    expiresInHours?: number | null;
+    maxDownloads?: number | null;
+  }) =>
+    request<ShareItem>('/api/v1/shares', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  revokeShare: (id: string) =>
+    request<null>(`/api/v1/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  shareMeta: (token: string, code?: string | null) =>
+    request<PublicShareMeta>(`/api/v1/s/${encodeURIComponent(token)}`, {
+      headers: code ? { 'x-share-code': code } : {},
+    }),
+
+  shareContentUrl: (token: string, code?: string | null) =>
+    `/api/v1/s/${encodeURIComponent(token)}/content${code ? `?code=${encodeURIComponent(code)}` : ''}`,
 
   purgeNode: (id: string) =>
     request<{ freedBytes: number; removedBlobs: number }>(

@@ -10,7 +10,8 @@ export type NodeErrorCode =
   | 'cycle'
   | 'root_protected'
   | 'restore_conflict'
-  | 'not_trashed';
+  | 'not_trashed'
+  | 'in_share';
 
 export class NodeError extends Error {
   override name = 'NodeError';
@@ -171,6 +172,17 @@ export async function trashNode(pool: Pool, input: { userId: string; nodeId: str
       return;
     }
 
+    const shared = await client.query(
+      `select 1 from shares s join nodes n on n.id = s.node_id
+        where n.user_id = $1 and (n.id = $2 or n.path like $3)
+          and s.revoked_at is null and (s.expires_at is null or s.expires_at > now())
+        limit 1`,
+      [input.userId, input.nodeId, `${node.path}/%`],
+    );
+    if (shared.rowCount) {
+      throw new NodeError('in_share', '这个条目还有未撤销的分享链接，请先在「分享」里撤销');
+    }
+
     await client.query(
       `update nodes
           set trashed_at = now(), trash_root = $3
@@ -287,6 +299,17 @@ export async function purgeNode(
       [input.nodeId, input.userId],
     );
     if (!found.rowCount) throw new NodeError('not_trashed', '只能彻底删除回收站里的条目');
+
+    const shared = await client.query(
+      `select 1 from shares s join nodes n on n.id = s.node_id
+        where n.user_id = $1 and n.trash_root = $2
+          and s.revoked_at is null and (s.expires_at is null or s.expires_at > now())
+        limit 1`,
+      [input.userId, input.nodeId],
+    );
+    if (shared.rowCount) {
+      throw new NodeError('in_share', '这个条目还有未撤销的分享链接，请先在「分享」里撤销');
+    }
 
     const stats = await client.query<{ total: string }>(
       `select coalesce(sum(size), 0)::text as total

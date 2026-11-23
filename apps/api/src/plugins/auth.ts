@@ -30,6 +30,8 @@ export async function registerAuth(app: FastifyInstance, ctx: AppContext): Promi
     const url = request.raw.url ?? '';
     if (!url.startsWith('/api/v1')) return;
     if (url.startsWith('/api/v1/auth/login')) return;
+    // 公开分享：靠 token + 提取码自证，不要求登录
+    if (url.startsWith('/api/v1/s/')) return;
 
     const token = readSessionToken(request);
     if (!token) throw new ApiError(401, 'unauthenticated', '未登录');

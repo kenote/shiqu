@@ -2,7 +2,7 @@ import type { Me, Quota } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
 import { CloudIcon, LogoutIcon, ShareIcon, TrashIcon, FolderIcon, DownloadIcon } from './icons.js';
 
-export type SidebarView = 'files' | 'trash';
+export type SidebarView = 'files' | 'trash' | 'shares';
 
 export default function Sidebar({
   me,
@@ -47,15 +47,9 @@ export default function Sidebar({
           <TrashIcon />
           回收站
         </button>
-        <button
-          type="button"
-          disabled
-          title="M2b：分享链接"
-          className="flex w-full cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-600"
-        >
+        <button type="button" onClick={() => onView('shares')} className={item(view === 'shares')}>
           <ShareIcon />
           分享
-          <span className="ml-auto rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-500">待做</span>
         </button>
         <button
           type="button"

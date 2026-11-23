@@ -26,6 +26,8 @@ export interface AppConfig {
   uploadTtlHours: number;
   /** 登录会话有效期（天） */
   sessionTtlDays: number;
+  /** 分享提取码的 pepper */
+  appSecret: string;
   /** 新用户默认配额（字节） */
   defaultQuotaBytes: number;
   /** 首次启动自动建管理员（可选） */
@@ -95,6 +97,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     uploadChunkSize: readInt(env, 'UPLOAD_CHUNK_SIZE', 8 * 1024 * 1024, { min: 256 * 1024, max: 64 * 1024 * 1024 }),
     uploadTtlHours: readInt(env, 'UPLOAD_TTL_HOURS', 24, { min: 1, max: 24 * 7 }),
     sessionTtlDays: readInt(env, 'SESSION_TTL_DAYS', 30, { min: 1, max: 365 }),
+    appSecret: env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',
     defaultQuotaBytes: readInt(env, 'DEFAULT_QUOTA_BYTES', 100 * 1024 ** 3, {
       min: 1024 ** 2,
       max: Number.MAX_SAFE_INTEGER,

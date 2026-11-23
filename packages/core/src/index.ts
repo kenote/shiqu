@@ -61,3 +61,20 @@ export {
   type TrashItem,
   type PurgeResult,
 } from './services/tree.js';
+
+export {
+  createShare,
+  listShares,
+  revokeShare,
+  resolveShare,
+  consumeDownload,
+  hasActiveShareInSubtree,
+  hashCode,
+  verifyCode,
+  ShareError,
+  type ShareDto,
+  type ShareRow,
+  type ShareBundle,
+  type ShareResolveReason,
+  type ShareErrorCode,
+} from './services/shares.js';

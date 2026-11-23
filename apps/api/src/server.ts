@@ -3,6 +3,7 @@ import {
   ImportError,
   InvalidNameError,
   NodeError,
+  ShareError,
   UploadError,
   type LocalStorageDriver,
   type Pool,
@@ -15,6 +16,7 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerContentRoutes } from './routes/content.js';
 import { registerHealth } from './routes/health.js';
 import { registerNodeRoutes } from './routes/nodes.js';
+import { registerShareRoutes } from './routes/shares.js';
 import { registerTreeRoutes } from './routes/tree.js';
 import { registerUploadRoutes } from './routes/uploads.js';
 
@@ -86,9 +88,16 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
       const status =
         error.code === 'not_found'
           ? 404
-          : error.code === 'name_taken' || error.code === 'cycle' || error.code === 'restore_conflict'
+          : error.code === 'name_taken' ||
+                error.code === 'cycle' ||
+                error.code === 'restore_conflict' ||
+                error.code === 'in_share'
             ? 409
             : 400;
+      return reply.code(status).send({ error: error.code, message: error.message });
+    }
+    if (error instanceof ShareError) {
+      const status = error.code === 'not_found' ? 404 : error.code === 'in_share' ? 409 : 400;
       return reply.code(status).send({ error: error.code, message: error.message });
     }
     if (error instanceof InvalidNameError) {
@@ -111,6 +120,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   await registerNodeRoutes(app, ctx);
   await registerUploadRoutes(app, ctx);
   await registerTreeRoutes(app, ctx);
+  await registerShareRoutes(app, ctx);
   await registerContentRoutes(app, ctx);
 
   const web = hasWebBuild(ctx.config.webDir);

@@ -15,6 +15,8 @@ import Modal from './Modal.js';
 import Preview from './Preview.js';
 import PromptModal from './PromptModal.js';
 import Sidebar, { type SidebarView } from './Sidebar.js';
+import ShareDialog from './ShareDialog.js';
+import SharesView from './SharesView.js';
 import TopBar from './TopBar.js';
 import { DownloadIcon, FolderIcon, TrashIcon } from './icons.js';
 
@@ -42,7 +44,8 @@ type ModalState =
   | { kind: 'move'; node: NodeDto }
   | { kind: 'delete'; node: NodeDto }
   | { kind: 'restore'; item: TrashItem }
-  | { kind: 'purge'; item: TrashItem };
+  | { kind: 'purge'; item: TrashItem }
+  | { kind: 'share'; node: NodeDto };
 
 interface MenuState {
   x: number;
@@ -198,6 +201,9 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
         },
       });
     }
+    if (!node.isDir) {
+      items.push({ label: '分享', onSelect: () => setModal({ kind: 'share', node }) });
+    }
     items.push({ label: '重命名', onSelect: () => setModal({ kind: 'rename', node }) });
     items.push({ label: '移动到…', onSelect: () => setModal({ kind: 'move', node }) });
     items.push({ label: '移到回收站', danger: true, onSelect: () => setModal({ kind: 'delete', node }) });
@@ -305,6 +311,8 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
               )}
             </>
           )}
+
+          {view === 'shares' && <SharesView />}
 
           {view === 'trash' && trash && (
             <div className="px-4 py-2">
@@ -528,6 +536,8 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
           {error && <p className="mt-2 text-xs text-rose-300">{error}</p>}
         </Modal>
       )}
+
+      {modal?.kind === 'share' && <ShareDialog node={modal.node} onClose={() => setModal(null)} />}
 
       {modal?.kind === 'purge' && (
         <Modal title="彻底删除" onClose={() => setModal(null)}>
