@@ -160,8 +160,11 @@ for idx in 0 1 2; do
   curl -s -b "$COOKIE" -o /dev/null -X PUT "$BASE/api/v1/uploads/$UPLOAD3/chunks/$idx" \
     -H 'content-type: application/octet-stream' --data-binary "@$path"
 done
-check "同名完成返回 409" "409" "$(curl -s -b "$COOKIE" -o /dev/null -w '%{http_code}' \
-  -X POST "$BASE/api/v1/uploads/$UPLOAD3/complete")"
+complete3=$(curl -s -b "$COOKIE" -X POST "$BASE/api/v1/uploads/$UPLOAD3/complete")
+BASE_NAME="${NAME%.*}"
+EXT_NAME="${NAME##*.}"
+check "同名自动加后缀" "$BASE_NAME (2).$EXT_NAME" "$(printf '%s' "$complete3" | json_get "['node']['name']")"
+NODE3=$(printf '%s' "$complete3" | json_get "['nodeId']")
 
 echo "== 非法文件名 =="
 check "带斜杠的名字被拒" "400" "$(curl -s -b "$COOKIE" -o /dev/null -w '%{http_code}' \
@@ -181,8 +184,8 @@ quota_code=$(curl -s -b "$COOKIE" -o /dev/null -w '%{http_code}' \
 check "超配额 507" "507" "$quota_code"
 
 echo "== 清理 =="
-NODE2=$(printf '%s' "$complete2" | jget "['nodeId']")
-for id in "$NODE_ID" "$NODE2"; do
+NODE2=$(printf '%s' "$complete2" | json_get "['nodeId']")
+for id in "$NODE_ID" "$NODE2" "$NODE3"; do
   [ -n "$id" ] || continue
   curl -s -b "$COOKIE" -o /dev/null -X DELETE "$BASE/api/v1/nodes/$id"
   curl -s -b "$COOKIE" -o /dev/null -X DELETE "$BASE/api/v1/trash/$id"

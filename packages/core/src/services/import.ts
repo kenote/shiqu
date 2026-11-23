@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Pool } from '../db.js';
 import type { StorageDriver } from '../storage/driver.js';
 import { assertSha256 } from '../storage/paths.js';
+import { uniqueName } from './naming.js';
 
 export type ImportErrorCode = 'parent_not_found' | 'parent_not_dir' | 'name_taken' | 'blob_failed';
 
@@ -72,6 +73,8 @@ export async function importStagedFile(
   assertSha256(input.sha256);
   const mime = input.mime ?? null;
   const size = input.size;
+  // 同目录重名时自动让位：a.txt → a (2).txt，而不是让整个导入失败
+  const finalName = await uniqueName(pool, input.userId, input.parentId, input.name);
 
   const client = await pool.connect();
   let renamedTo: string | null = null;
@@ -98,7 +101,7 @@ export async function importStagedFile(
       if (!root.rows[0]) throw new ImportError('parent_not_found', '根目录不存在');
       parentId = root.rows[0].id;
     }
-    const nodePath = parentPath === '/' ? `/${input.name}` : `${parentPath}/${input.name}`;
+    const nodePath = parentPath === '/' ? `/${finalName}` : `${parentPath}/${finalName}`;
 
     const existing = await client.query('select 1 from blobs where sha256 = $1', [input.sha256]);
     let deduped = false;
@@ -123,7 +126,7 @@ export async function importStagedFile(
       `insert into nodes (user_id, parent_id, name, path, is_dir, size, content_hash, mime)
        values ($1, $2, $3, $4, false, $5, $6, $7)
        returning id`,
-      [input.userId, parentId, input.name, nodePath, size, input.sha256, mime],
+      [input.userId, parentId, finalName, nodePath, size, input.sha256, mime],
     );
 
     await client.query('update users set used_bytes = used_bytes + $2 where id = $1', [
@@ -141,7 +144,7 @@ export async function importStagedFile(
     }
     const code = (err as { code?: string }).code;
     if (code === '23505') {
-      throw new ImportError('name_taken', `同名文件已存在：${input.name}`, { cause: err });
+      throw new ImportError('name_taken', `同名文件已存在：${finalName}`, { cause: err });
     }
     throw err;
   } finally {

@@ -6,6 +6,7 @@ import {
   moveNode,
   reservedUploadBytes,
   trashNode,
+  writeAudit,
 } from '@shiqu/core';
 import { createReadStream, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -89,6 +90,14 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
         failed.push({ id, message: (err as Error).message });
       }
     }
+
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: action === 'trash' ? 'batch_trash' : 'batch_move',
+      target: `${ok}/${ids.length}`,
+      scope: 'web',
+      ip: request.ip,
+    });
 
     return { ok, failed };
   });

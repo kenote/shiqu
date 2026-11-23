@@ -2,6 +2,7 @@ import { getNode } from '@shiqu/core';
 import type { FastifyInstance } from 'fastify';
 import { sendContent } from '../lib/content.js';
 import { ApiError, assertUuid } from '../lib/http.js';
+import { bucketFor, throttle } from '../lib/throttle.js';
 import { requireUser } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
@@ -15,12 +16,24 @@ export async function registerContentRoutes(app: FastifyInstance, ctx: AppContex
     if (node.isDir) throw new ApiError(400, 'is_directory', '目录没有内容');
     if (!node.contentHash) throw new ApiError(500, 'missing_hash', '节点缺少内容哈希');
 
-    return sendContent(ctx.storage, request, reply, {
-      name: node.name,
-      mime: node.mime,
-      contentHash: node.contentHash,
-      updatedAt: node.updatedAt,
-    });
+    const limit = ctx.config.downloadLimitBps;
+    const throttleFn =
+      limit > 0
+        ? (stream: NodeJS.ReadableStream) => throttle(stream as never, bucketFor(`user:${user.id}`, limit))
+        : undefined;
+
+    return sendContent(
+      ctx.storage,
+      request,
+      reply,
+      {
+        name: node.name,
+        mime: node.mime,
+        contentHash: node.contentHash,
+        updatedAt: node.updatedAt,
+      },
+      { throttle: throttleFn },
+    );
   };
 
   app.get('/api/v1/nodes/:id/content', handler);

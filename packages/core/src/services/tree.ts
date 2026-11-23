@@ -382,3 +382,38 @@ export async function getAncestors(
   );
   return rows;
 }
+
+
+/** 清掉回收站里超过 retentionDays 的条目，返回清理数量与释放字节 */
+export async function purgeExpiredTrash(
+  pool: Pool,
+  driver: StorageDriver,
+  retentionDays: number,
+): Promise<{ purged: number; freedBytes: number }> {
+  const { rows } = await pool.query<{ id: string }>(
+    `select id from nodes
+      where trash_root = id and trashed_at is not null
+        and trashed_at < now() - ($1 || ' days')::interval
+      order by trashed_at
+      limit 500`,
+    [String(retentionDays)],
+  );
+
+  let freedBytes = 0;
+  let purged = 0;
+  for (const row of rows) {
+    try {
+      const result = await purgeNode(pool, driver, { userId: (await ownerOf(pool, row.id))!, nodeId: row.id });
+      freedBytes += result.freedBytes;
+      purged += 1;
+    } catch {
+      // 单条失败不影响其余
+    }
+  }
+  return { purged, freedBytes };
+}
+
+async function ownerOf(pool: Pool, nodeId: string): Promise<string | null> {
+  const { rows } = await pool.query<{ user_id: string }>('select user_id from nodes where id = $1', [nodeId]);
+  return rows[0]?.user_id ?? null;
+}

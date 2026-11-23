@@ -6,6 +6,7 @@ import {
   purgeNode,
   restoreNode,
   trashNode,
+  writeAudit,
 } from '@shiqu/core';
 import type { FastifyInstance } from 'fastify';
 import { ApiError, assertUuid } from '../lib/http.js';
@@ -48,7 +49,9 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
   app.delete('/api/v1/nodes/:id', async (request, reply) => {
     const user = requireUser(request);
     const { id } = request.params as { id: string };
-    await trashNode(ctx.pool, { userId: user.id, nodeId: assertUuid(id, 'id') });
+    const nodeId = assertUuid(id, 'id');
+    await trashNode(ctx.pool, { userId: user.id, nodeId });
+    void writeAudit(ctx.pool, { userId: user.id, action: 'trash', target: nodeId, scope: 'web', ip: request.ip });
     reply.code(204);
     return null;
   });

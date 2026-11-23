@@ -13,6 +13,7 @@ import {
   releaseLock,
   trashNode,
   validateName,
+  writeAudit,
   type DavLock,
   type NodeDto,
 } from '@shiqu/core';
@@ -25,6 +26,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods } from 
 import { guessMime } from '@shiqu/core';
 import { sendContent } from '../lib/content.js';
 import { ApiError } from '../lib/http.js';
+import { bucketFor, throttle } from '../lib/throttle.js';
 import type { AppContext } from '../server.js';
 import { requireDavUser } from './auth.js';
 import { parseIfTokens, stripAngle } from './if-header.js';
@@ -139,6 +141,10 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
     used: user.usedBytes,
   });
 
+  const audit = (userId: string, action: string, target: string, ip?: string): void => {
+    void writeAudit(ctx.pool, { userId, action: `dav_${action}`, target, scope: 'webdav', ip });
+  };
+
   const requireNode = async (userId: string, davPath: string): Promise<NodeDto> => {
     const node = await getNodeByPath(ctx.pool, userId, davPath);
     if (!node) throw new ApiError(404, 'not_found', '文件不存在');
@@ -197,12 +203,24 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
     }
     if (!node.contentHash) throw new ApiError(500, 'missing_hash', '节点缺少内容哈希');
 
-    return sendContent(ctx.storage, request, reply, {
-      name: node.name,
-      mime: node.mime,
-      contentHash: node.contentHash,
-      updatedAt: node.updatedAt,
-    });
+    const limit = ctx.config.downloadLimitBps;
+    const throttleFn =
+      limit > 0
+        ? (stream: NodeJS.ReadableStream) => throttle(stream as never, bucketFor(`user:${user.id}`, limit))
+        : undefined;
+
+    return sendContent(
+      ctx.storage,
+      request,
+      reply,
+      {
+        name: node.name,
+        mime: node.mime,
+        contentHash: node.contentHash,
+        updatedAt: node.updatedAt,
+      },
+      { throttle: throttleFn },
+    );
   };
 
   // ---------------- PUT ----------------
@@ -271,6 +289,7 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
         sha256,
         mime,
       });
+      audit(user.id, 'put', davPath, request.ip);
       return reply.code(result.created ? 201 : 204).send();
     } catch (err) {
       await rm(stagingFile, { force: true }).catch(() => {});
@@ -297,6 +316,7 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
 
     await assertUnlocked(ctx, user.id, davPath, header(request, 'if'));
     await createFolder(ctx.pool, { userId: user.id, parentId: parent.id, name });
+    audit(user.id, 'mkcol', davPath, request.ip);
 
     return reply.code(201).send();
   };
@@ -311,6 +331,7 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
     await assertUnlocked(ctx, user.id, davPath, header(request, 'if'));
     // 集合一律递归（RFC 4918 §9.6.1），忽略 Depth
     await trashNode(ctx.pool, { userId: user.id, nodeId: node.id });
+    audit(user.id, 'delete', davPath, request.ip);
 
     return reply.code(204).send();
   };
@@ -350,6 +371,7 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
       name,
     });
 
+    audit(user.id, 'move', `${sourcePath} → ${destPath}`, request.ip);
     return reply.code(existing ? 204 : 201).send();
   };
 
@@ -395,6 +417,7 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
       destPath,
     });
 
+    audit(user.id, 'copy', `${sourcePath} → ${destPath}`, request.ip);
     return reply.code(existing ? 204 : 201).send();
   };
 

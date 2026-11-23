@@ -1,7 +1,8 @@
-import { consumeDownload, createShare, listShares, resolveShare, revokeShare } from '@shiqu/core';
+import { consumeDownload, createShare, listShares, resolveShare, revokeShare, writeAudit } from '@shiqu/core';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sendContent } from '../lib/content.js';
 import { ApiError, assertUuid } from '../lib/http.js';
+import { bucketFor, throttle } from '../lib/throttle.js';
 import { requireUser } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
@@ -100,6 +101,14 @@ export async function registerShareRoutes(app: FastifyInstance, ctx: AppContext)
       maxDownloads,
     });
 
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'share_create',
+      target: share.token,
+      scope: 'share',
+      ip: request.ip,
+    });
+
     reply.code(201);
     return { ...share, url: `/s/${share.token}` };
   });
@@ -113,7 +122,9 @@ export async function registerShareRoutes(app: FastifyInstance, ctx: AppContext)
   app.delete('/api/v1/shares/:id', async (request, reply) => {
     const user = requireUser(request);
     const { id } = request.params as { id: string };
-    await revokeShare(ctx.pool, user.id, assertUuid(id, 'id'));
+    const shareId = assertUuid(id, 'id');
+    await revokeShare(ctx.pool, user.id, shareId);
+    void writeAudit(ctx.pool, { userId: user.id, action: 'share_revoke', target: shareId, scope: 'share', ip: request.ip });
     reply.code(204);
     return null;
   });
@@ -169,12 +180,24 @@ export async function registerShareRoutes(app: FastifyInstance, ctx: AppContext)
       if (count === null) return fail(reply, 'limit_reached');
     }
 
-    return sendContent(ctx.storage, request, reply, {
-      name: node.name,
-      mime: node.mime,
-      contentHash: node.content_hash,
-      updatedAt: share.created_at.toISOString(),
-    });
+    const limit = ctx.config.downloadLimitBps;
+    const throttleFn =
+      limit > 0
+        ? (stream: NodeJS.ReadableStream) => throttle(stream as never, bucketFor(`share:${share.id}`, limit))
+        : undefined;
+
+    return sendContent(
+      ctx.storage,
+      request,
+      reply,
+      {
+        name: node.name,
+        mime: node.mime,
+        contentHash: node.content_hash,
+        updatedAt: share.created_at.toISOString(),
+      },
+      { throttle: throttleFn },
+    );
   };
 
   app.get('/api/v1/s/:token/content', contentHandler);

@@ -25,7 +25,7 @@ export async function sendContent(
   request: FastifyRequest,
   reply: FastifyReply,
   target: ContentTarget,
-  options: { forceDownload?: boolean } = {},
+  options: { forceDownload?: boolean; throttle?: (stream: NodeJS.ReadableStream) => NodeJS.ReadableStream } = {},
 ): Promise<unknown> {
   const blob = await storage.statBlob(target.contentHash);
   if (!blob) throw new ApiError(410, 'content_missing', '文件内容已不在存储里');
@@ -78,11 +78,13 @@ export async function sendContent(
     reply.header('content-range', `bytes ${parsed.start}-${parsed.end}/${size}`);
     reply.header('content-length', String(length));
     if (request.method === 'HEAD') return reply.send();
-    return reply.send(storage.readBlob(target.contentHash, { start: parsed.start, end: parsed.end }));
+    const ranged = storage.readBlob(target.contentHash, { start: parsed.start, end: parsed.end });
+    return reply.send(options.throttle ? options.throttle(ranged) : ranged);
   }
 
   reply.code(200);
   reply.header('content-length', String(size));
   if (request.method === 'HEAD') return reply.send();
-  return reply.send(storage.readBlob(target.contentHash));
+  const stream = storage.readBlob(target.contentHash);
+  return reply.send(options.throttle ? options.throttle(stream) : stream);
 }

@@ -6,6 +6,7 @@ import {
   ensureRootNode,
   LocalStorageDriver,
   migrate,
+  purgeExpiredTrash,
   sweepStaging,
 } from '@shiqu/core';
 import { loadApiConfig, paths } from './config.js';
@@ -97,11 +98,27 @@ async function main(): Promise<void> {
   }, config.gcIntervalMs);
   gcTimer.unref();
 
+  // 5) 回收站过期清理（每 6 小时扫一次）
+  const trashTimer = setInterval(() => {
+    purgeExpiredTrash(pool, storage, config.trashRetentionDays)
+      .then((result) => {
+        if (result.purged > 0) {
+          app.log.info(
+            { purged: result.purged, freedBytes: result.freedBytes },
+            `回收站清理：${result.purged} 项超过 ${config.trashRetentionDays} 天`,
+          );
+        }
+      })
+      .catch((err: unknown) => app.log.error({ err }, '回收站清理失败'));
+  }, 6 * 60 * 60 * 1000);
+  trashTimer.unref();
+
   // 6) 优雅退出
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
       app.log.info({ signal }, '正在退出');
       clearInterval(gcTimer);
+      clearInterval(trashTimer);
       manager.stop();
       void app
         .close()

@@ -1,7 +1,9 @@
 import {
   createSession,
   destroySession,
+  writeAudit,
   findUserByEmail,
+  listAudit,
   reservedUploadBytes,
   verifyPassword,
 } from '@shiqu/core';
@@ -75,10 +77,24 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
 
     if (!user || !ok) {
       recordFailure(key);
+      void writeAudit(ctx.pool, {
+        action: 'login_failed',
+        target: email,
+        scope: 'web',
+        ip: request.ip,
+        ua: request.headers['user-agent'] ?? null,
+      });
       throw new ApiError(401, 'invalid_credentials', '邮箱或密码错误');
     }
 
     failures.delete(key);
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'login',
+      scope: 'web',
+      ip: request.ip,
+      ua: request.headers['user-agent'] ?? null,
+    });
 
     const session = await createSession(ctx.pool, user.id, ctx.config.sessionTtlDays, {
       ua: request.headers['user-agent'] ?? null,
@@ -104,6 +120,13 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     reply.code(204);
     return null;
+  });
+
+  app.get('/api/v1/audit', async (request) => {
+    const user = requireUser(request);
+    const query = request.query as { limit?: string } | undefined;
+    const limit = Number(query?.limit ?? '50');
+    return { items: await listAudit(ctx.pool, user.id, Number.isFinite(limit) ? limit : 50) };
   });
 
   app.get('/api/v1/auth/me', async (request) => {

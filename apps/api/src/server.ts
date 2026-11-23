@@ -15,6 +15,7 @@ import { registerAuth } from './plugins/auth.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerContentRoutes } from './routes/content.js';
 import { registerHealth } from './routes/health.js';
+import { registerMetricsRoute } from './routes/metrics.js';
 import { registerNodeRoutes } from './routes/nodes.js';
 import { registerDownloadRoutes } from './routes/downloads.js';
 import { registerShareRoutes } from './routes/shares.js';
@@ -141,6 +142,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   await registerAuth(app, ctx);
   await registerDavAuth(app, ctx);
   await registerHealth(app, ctx);
+  await registerMetricsRoute(app, ctx);
   await registerAuthRoutes(app, ctx);
   await registerNodeRoutes(app, ctx);
   await registerUploadRoutes(app, ctx);

@@ -35,6 +35,8 @@ export {
   type NodeDto,
 } from './services/nodes.js';
 export { validateName, InvalidNameError } from './services/names.js';
+export { uniqueName } from './services/naming.js';
+export { writeAudit, listAudit, type AuditEntry, type AuditRow } from './services/audit.js';
 export { guessMime, INLINE_SAFE } from './services/mime.js';
 export { importStagedFile, ImportError, type ImportInput, type ImportResult, type ImportErrorCode } from './services/import.js';
 export {
@@ -56,6 +58,7 @@ export {
   listTrash,
   restoreNode,
   purgeNode,
+  purgeExpiredTrash,
   getAncestors,
   NodeError,
   type NodeErrorCode,

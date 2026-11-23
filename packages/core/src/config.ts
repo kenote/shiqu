@@ -32,6 +32,12 @@ export interface AppConfig {
   /** downloader 控制面（yt-dlp / 缩略图） */
   ytdlpControlUrl: string;
   internalToken: string;
+  /** 单用户下载限速（字节/秒），0 = 不限 */
+  downloadLimitBps: number;
+  /** /metrics 的访问 token，空则不校验（只建议内网） */
+  metricsToken: string;
+  /** 回收站保留天数 */
+  trashRetentionDays: number;
   /** 离线下载并发上限 */
   downloadGlobalLimit: number;
   downloadUserLimit: number;
@@ -110,6 +116,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     aria2RpcSecret: env.ARIA2_RPC_SECRET?.trim() || '',
     ytdlpControlUrl: env.YTDLP_CONTROL_URL?.trim() || 'http://downloader:6900',
     internalToken: env.INTERNAL_TOKEN?.trim() || '',
+    downloadLimitBps: readInt(env, 'DOWNLOAD_LIMIT_BPS', 0, { min: 0, max: Number.MAX_SAFE_INTEGER }),
+    metricsToken: env.METRICS_TOKEN?.trim() || '',
+    trashRetentionDays: readInt(env, 'TRASH_RETENTION_DAYS', 30, { min: 1, max: 3650 }),
     downloadGlobalLimit: readInt(env, 'DOWNLOAD_GLOBAL_LIMIT', 3, { min: 1, max: 20 }),
     downloadUserLimit: readInt(env, 'DOWNLOAD_USER_LIMIT', 2, { min: 1, max: 20 }),
     appSecret: env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',

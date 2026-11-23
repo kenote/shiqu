@@ -22,7 +22,9 @@ PROPPATCH（props jsonb）、LOCK/UNLOCK（30 分钟，真执行：未带 token 
 并发上限（全局 3 / 单用户 2）、每日任务数上限、重复链接拦截。
 **M5 完成**：视频站走 yt-dlp（YouTube / B站 / Vimeo 等自动识别，也可显式 `kind: video`），
 ffmpeg 合流；进度同样走 SSE；视频缩略图由 downloader 里的 ffmpeg 抽帧，缓存在 `/data/thumb/<sha>.jpg`，
-网格视图直接显示。下一步 M6：限速、审计、备份、监控。
+网格视图直接显示。**M6 完成**：单用户下载限速（令牌桶，覆盖 Web / 分享 / WebDAV GET）、审计日志（登录、分享、WebDAV 写操作、
+批量操作）、`/metrics` Prometheus 指标、`scripts/backup.sh` 备份、回收站 30 天自动清理、
+导入重名自动加后缀（`a.txt` → `a (2).txt`）。
 
 **界面**：离线任务按「进行中 / 已完成」分组，已结束的任务可以删除记录；
 文件管理支持多选（复选框 / Ctrl·⌘ 点选 / 列表全选），批量移动与批量移到回收站。
@@ -101,6 +103,24 @@ rclone lsd :webdav: \
 - 覆盖写入 = 换 blob：新内容入账、旧 blob 引用减一，节点路径不变
 - `LOCK` 是真执行：锁住后不带 `If: (<token>)` 的 PUT/DELETE/MOVE 返回 423，30 分钟自动过期
 - Windows 资源管理器的 50MB 上限与明文 Basic 限制仍然存在，等上 TLS 后再验收
+
+## 运维
+
+```bash
+# 备份：pg_dump + drive 卷打包（默认写到 ./backups/<时间戳>）
+./scripts/backup.sh
+
+# 指标（可选 token，见 .env 的 METRICS_TOKEN）
+curl -s localhost:8080/metrics
+
+# 限速：单用户字节/秒，0 = 不限
+DOWNLOAD_LIMIT_BPS=1048576
+
+# 审计：最近 50 条（登录 / 分享 / WebDAV 写 / 批量操作）
+curl -s -b cookie localhost:8080/api/v1/audit?limit=50
+```
+
+恢复顺序：先 restore 数据库，再解包 drive —— blobs 只增不改，多出来的孤儿会被 GC 收走。
 
 ## 离线下载
 
