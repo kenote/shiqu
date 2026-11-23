@@ -22,7 +22,7 @@ export default function TopBar({
   onUpload: () => void;
   onNewFolder: () => void;
   showActions: boolean;
-  view: 'files' | 'trash' | 'shares' | 'downloads';
+  view: 'files' | 'trash' | 'shares' | 'downloads' | 'settings';
 }) {
   const trail = ancestors.slice(1);
   const toggle = (active: boolean) =>
@@ -37,6 +37,8 @@ export default function TopBar({
           <span className="px-1.5 py-1 text-slate-200">分享</span>
         ) : view === 'downloads' ? (
           <span className="px-1.5 py-1 text-slate-200">离线下载</span>
+        ) : view === 'settings' ? (
+          <span className="px-1.5 py-1 text-slate-200">设置</span>
         ) : (
           <button
             type="button"

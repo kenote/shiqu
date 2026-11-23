@@ -1,8 +1,8 @@
 import type { Me, Quota } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
-import { CloudIcon, LogoutIcon, ShareIcon, TrashIcon, FolderIcon, DownloadIcon } from './icons.js';
+import { CloudIcon, DownloadIcon, FolderIcon, LogoutIcon, SettingsIcon, ShareIcon, TrashIcon } from './icons.js';
 
-export type SidebarView = 'files' | 'trash' | 'shares' | 'downloads';
+export type SidebarView = 'files' | 'trash' | 'shares' | 'downloads' | 'settings';
 
 export default function Sidebar({
   me,
@@ -54,6 +54,10 @@ export default function Sidebar({
         <button type="button" onClick={() => onView('downloads')} className={item(view === 'downloads')}>
           <DownloadIcon />
           离线下载
+        </button>
+        <button type="button" onClick={() => onView('settings')} className={item(view === 'settings')}>
+          <SettingsIcon />
+          设置
         </button>
       </nav>
 

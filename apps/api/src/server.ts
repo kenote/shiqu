@@ -12,6 +12,7 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { hasWebBuild, type ApiConfig } from './config.js';
 import { ApiError } from './lib/http.js';
 import { registerAuth } from './plugins/auth.js';
+import { registerAppPasswordRoutes } from './routes/app-passwords.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerContentRoutes } from './routes/content.js';
 import { registerHealth } from './routes/health.js';
@@ -144,6 +145,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   await registerHealth(app, ctx);
   await registerMetricsRoute(app, ctx);
   await registerAuthRoutes(app, ctx);
+  await registerAppPasswordRoutes(app, ctx);
   await registerNodeRoutes(app, ctx);
   await registerUploadRoutes(app, ctx);
   await registerTreeRoutes(app, ctx);

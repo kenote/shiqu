@@ -16,6 +16,7 @@ import Preview from './Preview.js';
 import PromptModal from './PromptModal.js';
 import Sidebar, { type SidebarView } from './Sidebar.js';
 import DownloadsView from './DownloadsView.js';
+import SettingsView from './SettingsView.js';
 import ShareDialog from './ShareDialog.js';
 import SharesView from './SharesView.js';
 import TopBar from './TopBar.js';
@@ -366,6 +367,8 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
           {view === 'shares' && <SharesView />}
 
           {view === 'downloads' && <DownloadsView />}
+
+          {view === 'settings' && <SettingsView me={me} />}
 
           {view === 'trash' && trash && (
             <div className="px-4 py-2">

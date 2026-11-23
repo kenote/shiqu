@@ -100,6 +100,25 @@ export interface DownloadTask {
   finishedAt: string | null;
 }
 
+export interface AppPassword {
+  id: string;
+  label: string;
+  scope: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+  revokedAt: string | null;
+}
+
+export interface AuditItem {
+  id: string;
+  action: string;
+  target: string | null;
+  scope: string | null;
+  ip: string | null;
+  ua: string | null;
+  at: string;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -229,6 +248,19 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ action, ids, parentId: parentId ?? null }),
     }),
+
+  listAppPasswords: () => request<{ items: AppPassword[] }>('/api/v1/app-passwords'),
+
+  createAppPassword: (label: string) =>
+    request<{ item: AppPassword; secret: string }>('/api/v1/app-passwords', {
+      method: 'POST',
+      body: JSON.stringify({ label }),
+    }),
+
+  revokeAppPassword: (id: string) =>
+    request<null>(`/api/v1/app-passwords/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listAudit: (limit = 50) => request<{ items: AuditItem[] }>(`/api/v1/audit?limit=${limit}`),
 
   purgeNode: (id: string) =>
     request<{ freedBytes: number; removedBlobs: number }>(

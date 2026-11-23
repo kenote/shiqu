@@ -22,7 +22,9 @@ check() {
 }
 
 echo "== 应用专用密码 =="
-SECRET=$(docker exec shiqu-api node apps/api/dist/cli.js apppass create --email "$EMAIL" --label "smoke-write-$$" 2>/dev/null | sed -n 's/^SECRET=//p' | tr -d '[:space:]')
+CREATED=$(docker exec shiqu-api node apps/api/dist/cli.js apppass create --email "$EMAIL" --label "smoke-write-$$" 2>/dev/null)
+SECRET=$(printf '%s' "$CREATED" | sed -n 's/^SECRET=//p' | tr -d '[:space:]')
+APID=$(printf '%s' "$CREATED" | sed -n 's/^APID=//p' | tr -d '[:space:]')
 check "生成应用密码" "24" "${#SECRET}"
 U="$EMAIL:$SECRET"
 DIR="wdw-$$"
@@ -80,6 +82,9 @@ curl -s -c "$COOKIE" -o /dev/null -X POST "$BASE/api/v1/auth/login" -H 'content-
 check "回收站含该目录" "1" "$(curl -s -b "$COOKIE" "$BASE/api/v1/trash" | python3 -c "import json,sys;print(sum(1 for i in json.load(sys.stdin)['items'] if i['name']=='$DIR'))")"
 TID=$(curl -s -b "$COOKIE" "$BASE/api/v1/trash" | python3 -c "import json,sys;print([i['id'] for i in json.load(sys.stdin)['items'] if i['name']=='$DIR'][0])")
 curl -s -b "$COOKIE" -o /dev/null -X DELETE "$BASE/api/v1/trash/$TID"
+
+echo "== 清理应用密码 =="
+[ -n "${APID:-}" ] && docker exec shiqu-api node apps/api/dist/cli.js apppass revoke --email "$EMAIL" --id "$APID" >/dev/null 2>&1
 
 echo
 echo "通过 $pass 项，失败 $fail 项"

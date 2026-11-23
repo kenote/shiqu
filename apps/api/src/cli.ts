@@ -173,6 +173,7 @@ async function main(): Promise<void> {
           console.log('  只显示这一次，请立即保存。');
           // 给脚本用的机器可读行
           console.log(`SECRET=${created.secret}`);
+          console.log(`APID=${created.dto.id}`);
           return;
         }
 

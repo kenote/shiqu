@@ -1,0 +1,194 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api, type AppPassword, type AuditItem, type Me } from '../lib/api.js';
+import { formatDate } from '../lib/upload.js';
+
+const ACTION_LABELS: Record<string, string> = {
+  login: '登录',
+  login_failed: '登录失败',
+  share_create: '创建分享',
+  share_revoke: '撤销分享',
+  app_password_create: '创建应用密码',
+  app_password_revoke: '吊销应用密码',
+  dav_put: 'WebDAV 上传',
+  dav_mkcol: 'WebDAV 新建目录',
+  dav_delete: 'WebDAV 删除',
+  dav_move: 'WebDAV 移动',
+  dav_copy: 'WebDAV 复制',
+  trash: '移到回收站',
+  batch_trash: '批量删除',
+  batch_move: '批量移动',
+};
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border border-white/10 bg-ink-900/50 p-5">
+      <h2 className="text-sm font-medium text-slate-200">{title}</h2>
+      {hint && <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{hint}</p>}
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+function CopyRow({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-ink-950 px-3 py-2">
+      <span className="w-16 shrink-0 text-[11px] text-slate-500">{label}</span>
+      <code className="min-w-0 flex-1 truncate font-mono text-xs text-slate-200">{value}</code>
+      <button
+        type="button"
+        onClick={() => {
+          void navigator.clipboard.writeText(value).then(() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1500);
+          });
+        }}
+        className="shrink-0 rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
+      >
+        {copied ? '已复制' : '复制'}
+      </button>
+    </div>
+  );
+}
+
+export default function SettingsView({ me }: { me: Me }) {
+  const [passwords, setPasswords] = useState<AppPassword[] | null>(null);
+  const [audit, setAudit] = useState<AuditItem[] | null>(null);
+  const [label, setLabel] = useState('');
+  const [secret, setSecret] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(async () => {
+    const [pwd, logs] = await Promise.all([
+      api.listAppPasswords().catch(() => ({ items: [] })),
+      api.listAudit(50).catch(() => ({ items: [] })),
+    ]);
+    setPasswords(pwd.items);
+    setAudit(logs.items);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const create = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!label.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await api.createAppPassword(label.trim());
+      setSecret(created.secret);
+      setLabel('');
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '创建失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const webdavUrl = `${window.location.origin}/dav`;
+
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-6">
+      <Section
+        title="WebDAV 连接"
+        hint="用「应用专用密码」连接，不要用登录密码 —— WebDAV 客户端会把密码明文存在本地。"
+      >
+        <div className="space-y-2">
+          <CopyRow label="地址" value={webdavUrl} />
+          <CopyRow label="用户名" value={me.email} />
+        </div>
+        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+          rclone 示例：rclone lsd :webdav: --webdav-url {webdavUrl} --webdav-vendor other
+          --webdav-user {me.email} --webdav-pass &quot;$(rclone obscure 密码)&quot;。
+          阶段 A 没有 TLS，Windows 资源管理器会拒绝明文 Basic，建议先用 rclone / RaiDrive。
+        </p>
+      </Section>
+
+      <Section title="应用专用密码" hint="每个客户端一个，泄露了单独吊销即可。密码只显示一次。">
+        {secret && (
+          <div className="mb-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
+            <p className="text-[11px] text-emerald-200">新密码（只显示这一次）：</p>
+            <div className="mt-1 flex items-center gap-2">
+              <code className="flex-1 break-all font-mono text-sm text-emerald-100">{secret}</code>
+              <button
+                type="button"
+                onClick={() => void navigator.clipboard.writeText(secret)}
+                className="shrink-0 rounded border border-emerald-500/40 px-2 py-0.5 text-[11px] text-emerald-200 hover:bg-emerald-500/10"
+              >
+                复制
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSecret(null)}
+              className="mt-2 text-[11px] text-emerald-300/70 hover:text-emerald-200"
+            >
+              我已保存，隐藏
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={create} className="flex gap-2">
+          <input
+            value={label}
+            onChange={(event) => setLabel(event.target.value)}
+            placeholder="用途，比如 rclone / MacBook"
+            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-600 focus:border-sky-500/60"
+          />
+          <button
+            type="submit"
+            disabled={busy || !label.trim()}
+            className="shrink-0 rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+          >
+            {busy ? '生成中…' : '生成'}
+          </button>
+        </form>
+        {error && <p className="mt-2 text-xs text-rose-300">{error}</p>}
+
+        <div className="mt-3 divide-y divide-white/5">
+          {passwords === null && <p className="py-3 text-xs text-slate-500">加载中…</p>}
+          {passwords?.length === 0 && <p className="py-3 text-xs text-slate-500">还没有应用密码</p>}
+          {passwords?.map((item) => (
+            <div key={item.id} className="flex items-center gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm text-slate-200">{item.label}</p>
+                <p className="text-[11px] text-slate-500">
+                  创建 {formatDate(item.createdAt)}
+                  {item.lastUsedAt ? ` · 最近使用 ${formatDate(item.lastUsedAt)}` : ' · 从未使用'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  void api.revokeAppPassword(item.id).then(refresh).catch((err: Error) => setError(err.message))
+                }
+                className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/10"
+              >
+                吊销
+              </button>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="审计日志" hint="最近 50 条：登录、分享、WebDAV 写操作、批量操作。">
+        {audit === null && <p className="text-xs text-slate-500">加载中…</p>}
+        {audit?.length === 0 && <p className="text-xs text-slate-500">还没有记录</p>}
+        <div className="max-h-80 overflow-auto">
+          {audit?.map((item) => (
+            <div key={item.id} className="flex items-center gap-3 border-b border-white/5 py-1.5 text-[11px] last:border-0">
+              <span className="w-32 shrink-0 font-mono text-slate-500">{formatDate(item.at)}</span>
+              <span className="w-24 shrink-0 text-slate-300">{ACTION_LABELS[item.action] ?? item.action}</span>
+              <span className="min-w-0 flex-1 truncate text-slate-500">{item.target ?? ''}</span>
+              <span className="w-16 shrink-0 text-right text-slate-600">{item.scope ?? ''}</span>
+            </div>
+          ))}
+        </div>
+      </Section>
+    </div>
+  );
+}
