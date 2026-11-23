@@ -34,6 +34,17 @@ ffmpeg 合流；进度同样走 SSE；视频缩略图由 downloader 里的 ffmpe
 **预览**：图片 / 视频 / 音频 / PDF / 纯文本 / Markdown（渲染与源码切换，GFM 表格与任务列表，
 内容经 DOMPurify 清洗后才插入 DOM）。
 
+## 部署
+
+已支持一键部署到服务器（阶段 A：只绑 127.0.0.1，SSH 隧道访问）：
+
+```bash
+./scripts/deploy-server.sh Hermas
+ssh -L 8080:127.0.0.1:8080 Hermas   # 然后浏览器开 http://127.0.0.1:8080
+```
+
+细节见 [docs/server-deploy.md](docs/server-deploy.md)。
+
 ## 快速开始
 
 ```bash

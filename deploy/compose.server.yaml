@@ -1,0 +1,88 @@
+name: shiqu
+
+# 服务器部署版：数据落在 /mnt/data/shiqu，只绑 127.0.0.1，
+# 通过 SSH 隧道访问；需要公网时再单独加 Caddy（阶段 B）。
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: docker/api.Dockerfile
+    image: shiqu-api:prod
+    container_name: shiqu-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-shiqu}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-shiqu}
+      STORAGE_ROOT: /data
+      WEB_DIR: /app/public
+      AUTO_MIGRATE: "true"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SHIQ_VERSION: ${SHIQ_VERSION:-0.1.0}
+      APP_SECRET: ${APP_SECRET:?}
+      COOKIE_SECRET: ${COOKIE_SECRET:-}
+      ARIA2_RPC_URL: http://downloader:6800/jsonrpc
+      ARIA2_RPC_SECRET: ${ARIA2_RPC_SECRET:?}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?}
+      YTDLP_CONTROL_URL: http://downloader:6900
+      DOWNLOAD_LIMIT_BPS: ${DOWNLOAD_LIMIT_BPS:-0}
+      TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      DOWNLOAD_GLOBAL_LIMIT: ${DOWNLOAD_GLOBAL_LIMIT:-3}
+      DOWNLOAD_USER_LIMIT: ${DOWNLOAD_USER_LIMIT:-2}
+      STORAGE_WARN_PERCENT: ${STORAGE_WARN_PERCENT:-85}
+      STORAGE_CRITICAL_PERCENT: ${STORAGE_CRITICAL_PERCENT:-95}
+      SHIQ_ADMIN_EMAIL: ${SHIQ_ADMIN_EMAIL:-}
+      SHIQ_ADMIN_PASSWORD: ${SHIQ_ADMIN_PASSWORD:-}
+      DEFAULT_QUOTA_BYTES: ${DEFAULT_QUOTA_BYTES:-107374182400}
+      UPLOAD_CHUNK_SIZE: ${UPLOAD_CHUNK_SIZE:-8388608}
+    volumes:
+      - /mnt/data/shiqu/drive:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  downloader:
+    build:
+      context: ..
+      dockerfile: docker/downloader.Dockerfile
+    image: shiqu-downloader:prod
+    container_name: shiqu-downloader
+    restart: unless-stopped
+    environment:
+      ARIA2_RPC_SECRET: ${ARIA2_RPC_SECRET:?}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?}
+      EGRESS_BACKEND_CIDR: 172.28.0.0/16
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - /mnt/data/shiqu/drive:/data
+    cap_add:
+      - NET_ADMIN
+    networks: [backend]
+
+  postgres:
+    image: postgres:17
+    container_name: shiqu-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-shiqu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:-shiqu}
+    volumes:
+      - /mnt/data/shiqu/pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-shiqu} -d ${POSTGRES_DB:-shiqu}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+networks:
+  backend:
+    name: shiqu_backend
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# 部署石渠到服务器：rsync 代码 → 远端构建 → compose 起服务。
+#
+#   ./scripts/deploy-server.sh Hermas
+#   ./scripts/deploy-server.sh Hermas --no-build
+#
+# 访问方式（默认只绑 127.0.0.1，ufw 不放行 8080）：
+#   ssh -L 8080:127.0.0.1:8080 Hermas
+#   浏览器打开 http://127.0.0.1:8080
+set -Eeuo pipefail
+
+HOST="${1:-Hermas}"
+REMOTE="${REMOTE_DIR:-/mnt/data/shiqu}"
+BUILD_FLAG="--build"
+[ "${2:-}" = "--no-build" ] && BUILD_FLAG=""
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+echo "[deploy] 同步代码 → $HOST:$REMOTE/app"
+ssh "$HOST" "mkdir -p $REMOTE/app $REMOTE/drive $REMOTE/pg $REMOTE/backups"
+
+rsync -az --delete \
+  --exclude node_modules --exclude '*/node_modules' \
+  --exclude dist --exclude '*/dist' \
+  --exclude .git --exclude .env --exclude 'backups' --exclude '.DS_Store' \
+  "$ROOT/" "$HOST:$REMOTE/app/"
+
+echo "[deploy] 远端生成配置（已存在则保留）"
+ssh "$HOST" "REMOTE=$REMOTE BUILD_FLAG='$BUILD_FLAG' bash -s" <<'REMOTE_SCRIPT'
+set -Eeuo pipefail
+cd "$REMOTE/app"
+ENV_FILE="$REMOTE/app/.env"
+
+if [ ! -f "$ENV_FILE" ]; then
+  ADMIN_PASS="$(openssl rand -base64 12 | tr -d '/+=' | head -c 16)"
+  cat > "$ENV_FILE" <<EOF
+POSTGRES_USER=shiqu
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
+POSTGRES_DB=shiqu
+ARIA2_RPC_SECRET=$(openssl rand -hex 16)
+INTERNAL_TOKEN=$(openssl rand -hex 24)
+APP_SECRET=$(openssl rand -hex 32)
+COOKIE_SECRET=$(openssl rand -hex 32)
+METRICS_TOKEN=$(openssl rand -hex 16)
+SHIQ_ADMIN_EMAIL=admin@shiqu.local
+SHIQ_ADMIN_PASSWORD=$ADMIN_PASS
+SHIQ_VERSION=0.1.0
+TZ=Asia/Shanghai
+EOF
+  chmod 600 "$ENV_FILE"
+  echo
+  echo "================ 首次部署，管理员凭据 ================"
+  echo "  邮箱：admin@shiqu.local"
+  echo "  密码：$ADMIN_PASS"
+  echo "  已写入 $ENV_FILE（600），请立刻保存并考虑改掉"
+  echo "====================================================="
+  echo
+else
+  echo "[deploy] 已有 .env，沿用（要重建请先删除 $ENV_FILE）"
+fi
+
+cd "$REMOTE/app"
+docker compose --env-file "$ENV_FILE" -f deploy/compose.server.yaml up -d $BUILD_FLAG
+docker compose --env-file "$ENV_FILE" -f deploy/compose.server.yaml ps
+REMOTE_SCRIPT
+
+echo
+echo "[deploy] 健康检查"
+ssh "$HOST" 'sleep 5; curl -s -o /dev/null -w "health=%{http_code}\n" http://127.0.0.1:8080/healthz || true'
+
+echo
+echo "访问：ssh -L 8080:127.0.0.1:8080 $HOST  然后打开 http://127.0.0.1:8080"

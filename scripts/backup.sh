@@ -7,17 +7,23 @@ DEST="${DEST:-./backups/$STAMP}"
 PG_USER="${POSTGRES_USER:-shiqu}"
 PG_DB="${POSTGRES_DB:-shiqu}"
 VOLUME="${DRIVE_VOLUME:-shiqu_drive}"
+DRIVE_PATH="${DRIVE_PATH:-}"
 
 mkdir -p "$DEST"
 
 echo "[backup] 导出数据库 → $DEST/db.dump"
 docker exec shiqu-postgres pg_dump -U "$PG_USER" -d "$PG_DB" -Fc > "$DEST/db.dump"
 
-echo "[backup] 打包 drive 卷（${VOLUME}）→ $DEST/drive.tgz"
-docker run --rm \
-  -v "$VOLUME":/data:ro \
-  -v "$(cd "$DEST" && pwd)":/backup \
-  alpine:3 sh -c 'tar czf /backup/drive.tgz -C /data .'
+if [ -n "$DRIVE_PATH" ]; then
+  echo "[backup] 打包目录（$DRIVE_PATH）→ $DEST/drive.tgz"
+  tar czf "$DEST/drive.tgz" -C "$DRIVE_PATH" .
+else
+  echo "[backup] 打包 drive 卷（${VOLUME}）→ $DEST/drive.tgz"
+  docker run --rm \
+    -v "$VOLUME":/data:ro \
+    -v "$(cd "$DEST" && pwd)":/backup \
+    alpine:3 sh -c 'tar czf /backup/drive.tgz -C /data .'
+fi
 
 echo "[backup] 完成："
 ls -lh "$DEST"
