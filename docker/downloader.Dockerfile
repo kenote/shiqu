@@ -18,6 +18,7 @@ RUN pip3 install --no-cache-dir --break-system-packages "yt-dlp>=2024.11.0"
 
 COPY scripts/egress.sh /usr/local/bin/egress.sh
 COPY scripts/downloader-entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/egress.sh /usr/local/bin/entrypoint.sh
+COPY scripts/control.py /usr/local/bin/control.py
+RUN chmod +x /usr/local/bin/egress.sh /usr/local/bin/entrypoint.sh /usr/local/bin/control.py
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]

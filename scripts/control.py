@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""downloader 容器的内部控制面：yt-dlp 任务 + ffmpeg 缩略图。
+
+只监听容器内网，靠 X-Internal-Token 校验；6800(aria2) 与 6900(这里) 都不 publish。
+"""
+import json
+import os
+import shutil
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+TOKEN = os.environ.get("INTERNAL_TOKEN", "")
+TASKS = {}
+LOCK = threading.Lock()
+
+
+def task_snapshot(task_id):
+    with LOCK:
+        task = TASKS.get(task_id)
+        return dict(task) if task else None
+
+
+def run_ytdlp(task_id, url, outdir):
+    os.makedirs(outdir, exist_ok=True)
+    cmd = [
+        "yt-dlp",
+        "--no-playlist",
+        "--newline",
+        "--no-warnings",
+        "--no-mtime",
+        "-P", outdir,
+        "-o", "%(title).150B [%(id)s].%(ext)s",
+        "--progress-template",
+        "download:%(progress.downloaded_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s",
+        url,
+    ]
+    try:
+        proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
+        )
+    except Exception as exc:  # noqa: BLE001
+        with LOCK:
+            TASKS[task_id].update(status="error", error=str(exc)[:500])
+        return
+
+    with LOCK:
+        TASKS[task_id]["proc"] = proc
+
+    last = ""
+    for line in proc.stdout:
+        line = line.strip()
+        if line.startswith("download:"):
+            parts = line[len("download:"):].split()
+            try:
+                downloaded = int(float(parts[0])) if len(parts) > 0 else 0
+                total = int(float(parts[1])) if len(parts) > 1 else 0
+                speed = int(float(parts[2])) if len(parts) > 2 else 0
+            except ValueError:
+                continue
+            with LOCK:
+                if task_id in TASKS:
+                    TASKS[task_id].update(
+                        downloaded=downloaded,
+                        total=total if total > 0 else None,
+                        speed=speed,
+                    )
+        elif line:
+            last = line
+
+    code = proc.wait()
+    with LOCK:
+        if task_id not in TASKS:
+            return
+        if TASKS[task_id].get("canceled"):
+            TASKS[task_id].update(status="canceled", speed=0)
+        elif code == 0:
+            TASKS[task_id].update(status="complete", speed=0, error=None)
+        else:
+            TASKS[task_id].update(status="error", speed=0, error=(last or f"yt-dlp 退出码 {code}")[:500])
+        TASKS[task_id].pop("proc", None)
+
+
+def make_thumb(src, dest):
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    for seek in ("1", "0"):
+        result = subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-ss", seek, "-i", src,
+             "-frames:v", "1", "-vf", "scale=480:-2", dest],
+            capture_output=True,
+        )
+        if result.returncode == 0 and os.path.exists(dest):
+            return True
+    return False
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):  # 安静
+        return
+
+    def _authorized(self):
+        return TOKEN and self.headers.get("x-internal-token") == TOKEN
+
+    def _send(self, code, payload=None, raw=None, content_type="application/json"):
+        body = raw if raw is not None else json.dumps(payload or {}).encode()
+        self.send_response(code)
+        self.send_header("content-type", content_type)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+    def _json_body(self):
+        length = int(self.headers.get("content-length") or 0)
+        if length <= 0:
+            return {}
+        try:
+            return json.loads(self.rfile.read(length).decode())
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def do_GET(self):  # noqa: N802
+        if not self._authorized():
+            return self._send(401, {"error": "unauthorized"})
+        path = urlparse(self.path).path
+        if path.startswith("/ytdlp/"):
+            task_id = path[len("/ytdlp/"):]
+            task = task_snapshot(task_id)
+            if not task:
+                return self._send(404, {"error": "not_found"})
+            task.pop("proc", None)
+            return self._send(200, task)
+        return self._send(404, {"error": "not_found"})
+
+    def do_POST(self):  # noqa: N802
+        if not self._authorized():
+            return self._send(401, {"error": "unauthorized"})
+        path = urlparse(self.path).path
+        body = self._json_body()
+
+        if path == "/ytdlp":
+            task_id = body.get("taskId")
+            url = body.get("url")
+            outdir = body.get("dir")
+            if not all([task_id, url, outdir]):
+                return self._send(400, {"error": "missing_fields"})
+            with LOCK:
+                TASKS[task_id] = {
+                    "status": "running", "downloaded": 0, "total": None,
+                    "speed": 0, "error": None, "started": time.time(),
+                }
+            threading.Thread(target=run_ytdlp, args=(task_id, url, outdir), daemon=True).start()
+            return self._send(200, {"ok": True})
+
+        if path == "/thumb":
+            src, dest = body.get("src"), body.get("dest")
+            if not src or not dest or not os.path.exists(src):
+                return self._send(400, {"error": "bad_request"})
+            ok = make_thumb(src, dest)
+            return self._send(200 if ok else 500, {"ok": ok})
+
+        return self._send(404, {"error": "not_found"})
+
+    def do_DELETE(self):  # noqa: N802
+        if not self._authorized():
+            return self._send(401, {"error": "unauthorized"})
+        path = urlparse(self.path).path
+        if path.startswith("/ytdlp/"):
+            task_id = path[len("/ytdlp/"):]
+            with LOCK:
+                task = TASKS.get(task_id)
+                if not task:
+                    return self._send(404, {"error": "not_found"})
+                task["canceled"] = True
+                proc = task.get("proc")
+            if proc and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+            return self._send(200, {"ok": True})
+        return self._send(404, {"error": "not_found"})
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("CONTROL_PORT", "6900"))
+    if shutil.which("yt-dlp") is None:
+        print("[control] 警告：yt-dlp 不在 PATH 里", flush=True)
+    print(f"[control] listening on :{port}", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

@@ -22,6 +22,8 @@ services:
       APP_SECRET: ${APP_SECRET:-shiqu-dev-secret-change-me}
       ARIA2_RPC_URL: http://downloader:6800/jsonrpc
       ARIA2_RPC_SECRET: ${ARIA2_RPC_SECRET:?需要在 .env 设置 ARIA2_RPC_SECRET}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?需要在 .env 设置 INTERNAL_TOKEN}
+      YTDLP_CONTROL_URL: http://downloader:6900
       DOWNLOAD_GLOBAL_LIMIT: ${DOWNLOAD_GLOBAL_LIMIT:-3}
       DOWNLOAD_USER_LIMIT: ${DOWNLOAD_USER_LIMIT:-2}
       SHIQ_ADMIN_EMAIL: ${SHIQ_ADMIN_EMAIL:-}
@@ -48,6 +50,8 @@ services:
     restart: unless-stopped
     environment:
       ARIA2_RPC_SECRET: ${ARIA2_RPC_SECRET:?需要在 .env 设置 ARIA2_RPC_SECRET}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?需要在 .env 设置 INTERNAL_TOKEN}
+      YTDLP_CONTROL_URL: http://downloader:6900
       EGRESS_BACKEND_CIDR: 172.28.0.0/16
     volumes:
       - drive:/data

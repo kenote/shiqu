@@ -9,11 +9,13 @@ import {
 } from '@shiqu/core';
 import type { AppContext } from '../server.js';
 import { Aria2Client, type Aria2Status } from './aria2.js';
+import { YtdlpClient } from './ytdlp.js';
 
 interface ActiveTask {
   id: string;
   user_id: string;
   source: string;
+  engine: string;
   status: string;
   aria2_gid: string | null;
   target_parent: string | null;
@@ -32,11 +34,12 @@ function deriveName(source: string): string | null {
 }
 
 /**
- * 下载管理器：2 秒一轮，把 aria2 的状态同步进库，
- * 完成的任务自动导入成节点，失败的任务清理 staging。
+ * 下载管理器：2 秒一轮。aria2 的任务查 RPC，yt-dlp 的任务查控制面；
+ * 完成的任务自动导入成节点，失败/取消的清理 staging。
  */
-export function startDownloadManager(ctx: AppContext): { stop: () => void; client: Aria2Client } {
-  const client = new Aria2Client(ctx.config.aria2RpcUrl, ctx.config.aria2RpcSecret);
+export function startDownloadManager(ctx: AppContext): { stop: () => void } {
+  const aria2 = new Aria2Client(ctx.config.aria2RpcUrl, ctx.config.aria2RpcSecret);
+  const ytdlp = new YtdlpClient(ctx.config.ytdlpControlUrl, ctx.config.internalToken);
   let busy = false;
 
   const timer = setInterval(() => {
@@ -51,8 +54,8 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void; clien
       const tasks = (await listActiveTasks(ctx.pool)) as unknown as ActiveTask[];
       for (const task of tasks) {
         if (task.status === 'importing') continue;
-        if (!task.aria2_gid) continue;
-        await syncTask(task);
+        if (task.engine === 'ytdlp') await syncYtdlp(task);
+        else await syncAria2(task);
       }
     } catch (err) {
       console.error('[shiqu] 下载管理器本轮出错：', (err as Error).message);
@@ -61,10 +64,11 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void; clien
     }
   }
 
-  async function syncTask(task: ActiveTask): Promise<void> {
+  async function syncAria2(task: ActiveTask): Promise<void> {
+    if (!task.aria2_gid) return;
     let status: Aria2Status;
     try {
-      status = await client.tellStatus(task.aria2_gid!);
+      status = await aria2.tellStatus(task.aria2_gid);
     } catch (err) {
       await updateTask(ctx.pool, task.id, {
         status: 'failed',
@@ -104,8 +108,8 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void; clien
     if (total > 0 && Number(task.reserved_bytes) === 0) {
       const reserved = await reserve(task, total);
       if (!reserved) {
-        await client.remove(task.aria2_gid!).catch(() => {});
-        await client.removeResult(task.aria2_gid!).catch(() => {});
+        await aria2.remove(task.aria2_gid).catch(() => {});
+        await aria2.removeResult(task.aria2_gid).catch(() => {});
         await cleanupTaskStaging(task.staging_dir ?? '');
         await updateTask(ctx.pool, task.id, {
           status: 'failed',
@@ -119,7 +123,7 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void; clien
 
     switch (status.status) {
       case 'complete':
-        await finishImport(task, status);
+        await finishImport(task, status.bittorrent?.info?.name ?? deriveName(task.source) ?? fallbackName(task));
         break;
       case 'error':
         await updateTask(ctx.pool, task.id, {
@@ -131,22 +135,80 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void; clien
         await cleanupTaskStaging(task.staging_dir ?? '');
         break;
       case 'removed':
+        await updateTask(ctx.pool, task.id, { status: 'canceled', reservedBytes: 0, finishedAt: new Date() });
+        break;
+      case 'paused':
+        if (task.status !== 'paused') await updateTask(ctx.pool, task.id, { status: 'paused', speedBps: 0 });
+        break;
+      default:
+        if (task.status !== 'running') await updateTask(ctx.pool, task.id, { status: 'running' });
+    }
+  }
+
+  async function syncYtdlp(task: ActiveTask): Promise<void> {
+    let status;
+    try {
+      status = await ytdlp.status(task.id);
+    } catch (err) {
+      await updateTask(ctx.pool, task.id, {
+        status: 'failed',
+        error: `控制面异常：${(err as Error).message}`,
+        reservedBytes: 0,
+        finishedAt: new Date(),
+      });
+      return;
+    }
+
+    const total = status.total ?? 0;
+    const done = status.downloaded;
+    const eta = status.speed > 0 && total > done ? Math.ceil((total - done) / status.speed) : null;
+
+    await updateTask(ctx.pool, task.id, {
+      totalBytes: total > 0 ? total : null,
+      doneBytes: done,
+      speedBps: status.speed,
+      etaSeconds: eta,
+      progress: total > 0 ? Math.min(1, done / total) : 0,
+    });
+
+    if (total > 0 && Number(task.reserved_bytes) === 0) {
+      // 视频站要合流，留 2.2 倍
+      if (!(await reserve(task, total * 2.2))) {
+        await ytdlp.cancel(task.id).catch(() => {});
+        await cleanupTaskStaging(task.staging_dir ?? '');
         await updateTask(ctx.pool, task.id, {
-          status: 'canceled',
+          status: 'failed',
+          error: '配额或磁盘空间不足，任务已终止',
           reservedBytes: 0,
           finishedAt: new Date(),
         });
+        return;
+      }
+    }
+
+    switch (status.status) {
+      case 'complete':
+        await finishImport(task, deriveName(task.source) ?? fallbackName(task));
         break;
-      case 'paused':
-        if (task.status !== 'paused') {
-          await updateTask(ctx.pool, task.id, { status: 'paused', speedBps: 0 });
-        }
+      case 'error':
+        await updateTask(ctx.pool, task.id, {
+          status: 'failed',
+          error: status.error ?? 'yt-dlp 下载失败',
+          reservedBytes: 0,
+          finishedAt: new Date(),
+        });
+        await cleanupTaskStaging(task.staging_dir ?? '');
+        break;
+      case 'canceled':
+        await updateTask(ctx.pool, task.id, { status: 'canceled', reservedBytes: 0, finishedAt: new Date() });
         break;
       default:
-        if (task.status !== 'running') {
-          await updateTask(ctx.pool, task.id, { status: 'running' });
-        }
+        if (task.status !== 'running') await updateTask(ctx.pool, task.id, { status: 'running' });
     }
+  }
+
+  function fallbackName(task: ActiveTask): string {
+    return `download-${task.id.slice(0, 8)}`;
   }
 
   async function reserve(task: ActiveTask, totalBytes: number): Promise<boolean> {
@@ -174,20 +236,18 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void; clien
     return true;
   }
 
-  async function finishImport(task: ActiveTask, status: Aria2Status): Promise<void> {
+  async function finishImport(task: ActiveTask, name: string): Promise<void> {
     await updateTask(ctx.pool, task.id, { status: 'importing', speedBps: 0 });
 
     try {
       const root = await getRootNode(ctx.pool, task.user_id);
       const targetParentId = task.target_parent ?? root?.id ?? null;
-      const fallback =
-        status.bittorrent?.info?.name ?? deriveName(task.source) ?? `download-${task.id.slice(0, 8)}`;
 
       const result = await importStagedTree(ctx.pool, ctx.storage, {
         userId: task.user_id,
         stagingRoot: task.staging_dir ?? '',
         targetParentId,
-        fallbackName: fallback,
+        fallbackName: name,
         mimeOf: guessMime,
       });
 
@@ -211,6 +271,6 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void; clien
     }
   }
 
-  console.log(`[shiqu] 下载管理器已启动：${ctx.config.aria2RpcUrl}`);
-  return { stop: () => clearInterval(timer), client };
+  console.log(`[shiqu] 下载管理器已启动：aria2 ${ctx.config.aria2RpcUrl} · ytdlp ${ctx.config.ytdlpControlUrl}`);
+  return { stop: () => clearInterval(timer) };
 }

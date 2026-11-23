@@ -29,6 +29,9 @@ export interface AppConfig {
   /** aria2 JSON-RPC 地址（容器内网） */
   aria2RpcUrl: string;
   aria2RpcSecret: string;
+  /** downloader 控制面（yt-dlp / 缩略图） */
+  ytdlpControlUrl: string;
+  internalToken: string;
   /** 离线下载并发上限 */
   downloadGlobalLimit: number;
   downloadUserLimit: number;
@@ -105,6 +108,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     sessionTtlDays: readInt(env, 'SESSION_TTL_DAYS', 30, { min: 1, max: 365 }),
     aria2RpcUrl: env.ARIA2_RPC_URL?.trim() || 'http://downloader:6800/jsonrpc',
     aria2RpcSecret: env.ARIA2_RPC_SECRET?.trim() || '',
+    ytdlpControlUrl: env.YTDLP_CONTROL_URL?.trim() || 'http://downloader:6900',
+    internalToken: env.INTERNAL_TOKEN?.trim() || '',
     downloadGlobalLimit: readInt(env, 'DOWNLOAD_GLOBAL_LIMIT', 3, { min: 1, max: 20 }),
     downloadUserLimit: readInt(env, 'DOWNLOAD_USER_LIMIT', 2, { min: 1, max: 20 }),
     appSecret: env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',

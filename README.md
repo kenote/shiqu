@@ -20,7 +20,9 @@ PROPPATCH（props jsonb）、LOCK/UNLOCK（30 分钟，真执行：未带 token 
 **M4 完成**：离线下载——磁力 / BT / http(s) 直链走 aria2，2 秒轮询同步进度，
 完成后自动导入到指定目录（多文件自动建目录），SSE 推送进度，支持暂停/继续/取消、
 并发上限（全局 3 / 单用户 2）、每日任务数上限、重复链接拦截。
-下一步 M5：yt-dlp 视频站 + 缩略图。
+**M5 完成**：视频站走 yt-dlp（YouTube / B站 / Vimeo 等自动识别，也可显式 `kind: video`），
+ffmpeg 合流；进度同样走 SSE；视频缩略图由 downloader 里的 ffmpeg 抽帧，缓存在 `/data/thumb/<sha>.jpg`，
+网格视图直接显示。下一步 M6：限速、审计、备份、监控。
 
 **预览**：图片 / 视频 / 音频 / PDF / 纯文本 / Markdown（渲染与源码切换，GFM 表格与任务列表，
 内容经 DOMPurify 清洗后才插入 DOM）。
@@ -69,6 +71,7 @@ pnpm typecheck  # 全仓类型检查（会先构建 libs）
 ./scripts/smoke-webdav.sh       # M3a：WebDAV 认证/PROPFIND/GET/Range，21 项
 ./scripts/smoke-webdav-write.sh # M3b：WebDAV 写入/复制/移动/锁，27 项
 ./scripts/smoke-downloads.sh    # M4：离线下载/SSRF/并发/SSE，10 项
+./scripts/smoke-m5.sh           # M5：yt-dlp 下载/入库/缩略图，7 项
 ```
 
 ## WebDAV（阶段 A）
@@ -104,6 +107,9 @@ rclone lsd :webdav: \
 
 出网策略在 `scripts/egress.sh`：只放行公网与 backend 网段。应用层还会拒绝内网地址
 （含 DNS 解析后落在私网的情况）。
+
+视频站由 downloader 里的 `control.py` 驱动 yt-dlp（端口 6900，同样只在 backend 内网，
+带 `INTERNAL_TOKEN`）。需要登录的站点目前**还不支持导入 cookies**，这是 M5 的遗留项。
 
 ## 已拍板
 

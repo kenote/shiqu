@@ -13,21 +13,31 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { Aria2Client } from '../downloader/aria2.js';
 import { assertSafeSource } from '../downloader/ssrf.js';
+import { YtdlpClient } from '../downloader/ytdlp.js';
 import { ApiError, assertUuid } from '../lib/http.js';
 import { requireUser } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
 const DAILY_LIMIT = 50;
 
+/** 这些站点走 yt-dlp；其余直链走 aria2 */
+const VIDEO_SITES =
+  /(^|\.)(youtube\.com|youtu\.be|bilibili\.com|b23\.tv|vimeo\.com|twitter\.com|x\.com|tiktok\.com|twitch\.tv|dailymotion\.com|nicovideo\.jp)$/i;
+
 export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
   const aria2 = new Aria2Client(ctx.config.aria2RpcUrl, ctx.config.aria2RpcSecret);
+  const ytdlp = new YtdlpClient(ctx.config.ytdlpControlUrl, ctx.config.internalToken);
 
   app.post('/api/v1/downloads', async (request, reply) => {
     const user = requireUser(request);
-    const body = request.body as { source?: unknown; targetParentId?: unknown } | undefined;
+    const body = request.body as { source?: unknown; targetParentId?: unknown; kind?: unknown } | undefined;
     const source = typeof body?.source === 'string' ? body.source.trim() : '';
 
-    const kind = await assertSafeSource(source);
+    const detected = await assertSafeSource(source);
+    const host = source.startsWith('magnet:') ? '' : new URL(source).hostname;
+    const isVideo = body?.kind === 'video' || (detected === 'http' && VIDEO_SITES.test(host));
+    const kind = isVideo ? ('video' as const) : detected;
+    const engine = isVideo ? ('ytdlp' as const) : ('aria2' as const);
 
     const duplicate = await ctx.pool.query(
       `select 1 from download_tasks
@@ -70,7 +80,7 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
       userId: user.id,
       kind,
       source,
-      engine: 'aria2',
+      engine,
       targetParent: targetParentId,
       stagingDir,
     });
@@ -78,13 +88,18 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
     await ensureStagingDir(stagingDir);
 
     try {
-      const gid = await aria2.addUri([source], {
-        dir: stagingDir,
-        'seed-time': '0',
-        'bt-save-metadata': 'false',
-        continue: 'true',
-      });
-      await updateTask(ctx.pool, id, { aria2Gid: gid, status: 'running' });
+      if (engine === 'ytdlp') {
+        await ytdlp.start(id, source, stagingDir);
+        await updateTask(ctx.pool, id, { status: 'running' });
+      } else {
+        const gid = await aria2.addUri([source], {
+          dir: stagingDir,
+          'seed-time': '0',
+          'bt-save-metadata': 'false',
+          continue: 'true',
+        });
+        await updateTask(ctx.pool, id, { aria2Gid: gid, status: 'running' });
+      }
     } catch (err) {
       await updateTask(ctx.pool, id, {
         status: 'failed',
@@ -118,6 +133,9 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
     const { id } = request.params as { id: string };
     const task = await getDownloadTask(ctx.pool, user.id, assertUuid(id, 'id'));
     if (!task) throw new ApiError(404, 'not_found', '任务不存在');
+    if (task.engine === 'ytdlp') {
+      throw new ApiError(400, 'not_supported', 'yt-dlp 不支持暂停，只能取消后重新下载');
+    }
     if (!task.aria2Gid) throw new ApiError(409, 'no_gid', '任务还没有开始');
     await aria2.pause(task.aria2Gid);
     await updateTask(ctx.pool, task.id, { status: 'paused', speedBps: 0 });
@@ -129,6 +147,9 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
     const { id } = request.params as { id: string };
     const task = await getDownloadTask(ctx.pool, user.id, assertUuid(id, 'id'));
     if (!task) throw new ApiError(404, 'not_found', '任务不存在');
+    if (task.engine === 'ytdlp') {
+      throw new ApiError(400, 'not_supported', 'yt-dlp 不支持暂停/继续');
+    }
     if (!task.aria2Gid) throw new ApiError(409, 'no_gid', '任务还没有开始');
     await aria2.unpause(task.aria2Gid);
     await updateTask(ctx.pool, task.id, { status: 'running' });
@@ -141,7 +162,9 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
     const task = await getDownloadTask(ctx.pool, user.id, assertUuid(id, 'id'));
     if (!task) throw new ApiError(404, 'not_found', '任务不存在');
 
-    if (task.aria2Gid) {
+    if (task.engine === 'ytdlp') {
+      await ytdlp.cancel(task.id).catch(() => {});
+    } else if (task.aria2Gid) {
       await aria2.remove(task.aria2Gid).catch(() => {});
       await aria2.removeResult(task.aria2Gid).catch(() => {});
     }

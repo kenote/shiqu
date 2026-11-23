@@ -47,8 +47,19 @@ export default function FileBrowser({
                 : 'border-white/5 bg-ink-900/40 hover:border-white/10 hover:bg-white/[0.04]'
             }`}
           >
-            <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-white/5">
+            <span className="relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg bg-white/5">
               <NodeIcon node={node} size={26} />
+              {(node.mime ?? '').startsWith('video/') && (
+                <img
+                  src={`/api/v1/nodes/${node.id}/thumb`}
+                  alt=""
+                  loading="lazy"
+                  className="absolute inset-0 h-full w-full object-cover"
+                  onError={(event) => {
+                    event.currentTarget.style.display = 'none';
+                  }}
+                />
+              )}
             </span>
             <span className="line-clamp-2 w-full break-all text-xs text-slate-200">{node.name}</span>
             <span className="text-[10px] text-slate-500">

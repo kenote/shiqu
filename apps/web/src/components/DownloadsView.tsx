@@ -119,7 +119,8 @@ export default function DownloadsView() {
           </button>
         </div>
         <p className="mt-2 text-[11px] text-slate-500">
-          支持磁力 / BT / http(s) 直链。下完自动导入到「全部文件」，不做种；内网地址会被拒绝。
+          支持磁力 / BT / http(s) 直链；YouTube / B站 等视频站会自动走 yt-dlp（ffmpeg 合流）。
+          下完自动导入到「全部文件」，不做种；内网地址会被拒绝。
         </p>
         {error && <p className="mt-2 text-xs text-rose-300">{error}</p>}
       </form>
@@ -161,7 +162,7 @@ export default function DownloadsView() {
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  {task.status === 'running' && (
+                  {task.status === 'running' && task.engine === 'aria2' && (
                     <button
                       type="button"
                       onClick={() => void act(() => api.pauseDownload(task.id))}
@@ -170,7 +171,7 @@ export default function DownloadsView() {
                       暂停
                     </button>
                   )}
-                  {task.status === 'paused' && (
+                  {task.status === 'paused' && task.engine === 'aria2' && (
                     <button
                       type="button"
                       onClick={() => void act(() => api.resumeDownload(task.id))}

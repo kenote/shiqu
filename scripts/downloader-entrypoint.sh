@@ -12,6 +12,9 @@ touch "$SESSION"
 
 /usr/local/bin/egress.sh || echo "[downloader] 出网策略未生效，继续启动（风险见开发文档 §10.1）" >&2
 
+# 控制面（yt-dlp / 缩略图）跑在后台，aria2 仍是主进程
+python3 /usr/local/bin/control.py &
+
 # --seed-time=0：下完即停，不做种（v0.3 决策）
 # --rpc-listen-all=true 是必须的：false 时 aria2 只监听 127.0.0.1，api 容器连不上。
 # 6800 端口没有 publish，只在 backend 内网可达，并带 secret。
