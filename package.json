@@ -1,0 +1,26 @@
+{
+  "name": "shiqu",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "石渠 —— 个人云盘：内容寻址存储 + WebDAV + 离线下载",
+  "packageManager": "pnpm@10.26.1",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "build:libs": "pnpm --filter @shiqu/shared build && pnpm --filter @shiqu/core build",
+    "build": "pnpm build:libs && pnpm --filter @shiqu/api build && pnpm --filter @shiqu/web build",
+    "dev": "pnpm build:libs && pnpm --filter @shiqu/api dev",
+    "dev:web": "pnpm --filter @shiqu/web dev",
+    "typecheck": "pnpm build:libs && pnpm -r typecheck",
+    "migrate": "pnpm --filter @shiqu/api exec tsx src/cli.ts migrate",
+    "gc": "pnpm --filter @shiqu/api exec tsx src/cli.ts gc",
+    "doctor": "pnpm --filter @shiqu/api exec tsx src/cli.ts doctor"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

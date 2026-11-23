@@ -1,0 +1,38 @@
+#!/bin/sh
+# downloader 容器入口：先装出网策略，再拉起 aria2。
+set -eu
+
+: "${ARIA2_RPC_SECRET:?ARIA2_RPC_SECRET 必须设置}"
+
+DOWNLOAD_DIR="${DOWNLOAD_DIR:-/data/staging/download}"
+SESSION="${ARIA2_SESSION:-/data/staging/aria2.session}"
+
+mkdir -p "$DOWNLOAD_DIR"
+touch "$SESSION"
+
+/usr/local/bin/egress.sh || echo "[downloader] 出网策略未生效，继续启动（风险见开发文档 §10.1）" >&2
+
+# --seed-time=0：下完即停，不做种（v0.3 决策）
+set -- \
+  --enable-rpc \
+  --rpc-listen-all=false \
+  --rpc-listen-port=6800 \
+  --rpc-secret="$ARIA2_RPC_SECRET" \
+  --dir="$DOWNLOAD_DIR" \
+  --save-session="$SESSION" \
+  --save-session-interval=30 \
+  --listen-port=6881-6999 \
+  --enable-dht=true \
+  --enable-peer-exchange=true \
+  --bt-enable-lpd=true \
+  --seed-time=0 \
+  --bt-save-metadata=false \
+  --continue=true \
+  --log=- \
+  --log-level=notice
+
+if [ -s "$SESSION" ]; then
+  set -- "$@" "--input-file=$SESSION"
+fi
+
+exec aria2c "$@"

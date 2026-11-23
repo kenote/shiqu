@@ -1,0 +1,85 @@
+import path from 'node:path';
+
+export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+
+export interface AppConfig {
+  env: 'development' | 'production' | 'test';
+  version: string;
+  host: string;
+  port: number;
+  databaseUrl: string;
+  storageRoot: string;
+  logLevel: LogLevel;
+  /** 启动时自动跑迁移；容器里默认开，本地调试可关 */
+  autoMigrate: boolean;
+  /** staging 孤儿判定时长 */
+  stagingTtlHours: number;
+  /** GC 轮询间隔 */
+  gcIntervalMs: number;
+  /** 磁盘水位告警阈值（%） */
+  storageWarnPercent: number;
+  /** 磁盘水位拒绝写入阈值（%） */
+  storageCriticalPercent: number;
+}
+
+export class ConfigError extends Error {
+  override name = 'ConfigError';
+}
+
+const LOG_LEVELS = new Set<LogLevel>(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']);
+
+function readInt(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  fallback: number,
+  { min = 0, max = Number.MAX_SAFE_INTEGER }: { min?: number; max?: number } = {},
+): number {
+  const raw = env[key];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || !Number.isInteger(value) || value < min || value > max) {
+    throw new ConfigError(`${key} 必须是 ${min}..${max} 之间的整数，实际是 ${JSON.stringify(raw)}`);
+  }
+  return value;
+}
+
+function readBool(env: NodeJS.ProcessEnv, key: string, fallback: boolean): boolean {
+  const raw = env[key]?.trim().toLowerCase();
+  if (raw === undefined || raw === '') return fallback;
+  if (['1', 'true', 'yes', 'on'].includes(raw)) return true;
+  if (['0', 'false', 'no', 'off'].includes(raw)) return false;
+  throw new ConfigError(`${key} 不是合法布尔值：${JSON.stringify(env[key])}`);
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const nodeEnv = (env.NODE_ENV ?? 'development').toLowerCase();
+  if (nodeEnv !== 'development' && nodeEnv !== 'production' && nodeEnv !== 'test') {
+    throw new ConfigError(`NODE_ENV 只接受 development|production|test，实际是 ${nodeEnv}`);
+  }
+
+  const databaseUrl = env.DATABASE_URL?.trim();
+  if (!databaseUrl) throw new ConfigError('DATABASE_URL 必填，例如 postgres://pan:***@localhost:5432/shiqu');
+
+  const logLevelRaw = (env.LOG_LEVEL ?? 'info').toLowerCase() as LogLevel;
+  if (!LOG_LEVELS.has(logLevelRaw)) {
+    throw new ConfigError(`LOG_LEVEL 非法：${env.LOG_LEVEL}`);
+  }
+
+  // 生产默认 /data（容器里只挂这一个卷），开发默认仓库内 .data
+  const defaultRoot = nodeEnv === 'production' ? '/data' : path.resolve(process.cwd(), '.data');
+
+  return {
+    env: nodeEnv,
+    version: env.SHIQ_VERSION?.trim() || '0.1.0-dev',
+    host: env.HOST?.trim() || '0.0.0.0',
+    port: readInt(env, 'PORT', 8080, { min: 1, max: 65535 }),
+    databaseUrl,
+    storageRoot: path.resolve(env.STORAGE_ROOT?.trim() || defaultRoot),
+    logLevel: logLevelRaw,
+    autoMigrate: readBool(env, 'AUTO_MIGRATE', true),
+    stagingTtlHours: readInt(env, 'STAGING_TTL_HOURS', 24, { min: 1, max: 24 * 30 }),
+    gcIntervalMs: readInt(env, 'GC_INTERVAL_MS', 60 * 60 * 1000, { min: 5_000, max: 24 * 60 * 60 * 1000 }),
+    storageWarnPercent: readInt(env, 'STORAGE_WARN_PERCENT', 85, { min: 1, max: 100 }),
+    storageCriticalPercent: readInt(env, 'STORAGE_CRITICAL_PERCENT', 95, { min: 1, max: 100 }),
+  };
+}

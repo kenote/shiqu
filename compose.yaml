@@ -1,0 +1,82 @@
+name: shiqu
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    image: shiqu-api:dev
+    container_name: shiqu-api
+    restart: unless-stopped
+    ports:
+      # 阶段 A：内网直连。不要映射到公网，TLS 见开发文档附录。
+      - "${SHIQ_BIND:-0.0.0.0}:8080:8080"
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-shiqu}:${POSTGRES_PASSWORD:?需要在 .env 设置 POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-shiqu}
+      STORAGE_ROOT: /data
+      WEB_DIR: /app/public
+      AUTO_MIGRATE: "true"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      STORAGE_WARN_PERCENT: ${STORAGE_WARN_PERCENT:-85}
+      STORAGE_CRITICAL_PERCENT: ${STORAGE_CRITICAL_PERCENT:-95}
+      SHIQ_VERSION: ${SHIQ_VERSION:-0.1.0-dev}
+    volumes:
+      # 只挂一个 /data：staging 与 blobs 必须同文件系统，否则 rename 会 EXDEV
+      - drive:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  downloader:
+    build:
+      context: .
+      dockerfile: docker/downloader.Dockerfile
+    image: shiqu-downloader:dev
+    container_name: shiqu-downloader
+    restart: unless-stopped
+    environment:
+      ARIA2_RPC_SECRET: ${ARIA2_RPC_SECRET:?需要在 .env 设置 ARIA2_RPC_SECRET}
+      EGRESS_BACKEND_CIDR: 172.28.0.0/16
+    volumes:
+      - drive:/data
+    ports:
+      # 仅 BT 入站；RPC 6800 一律不发布
+      - "6881-6999:6881-6999/tcp"
+      - "6881-6999:6881-6999/udp"
+    cap_add:
+      - NET_ADMIN
+    networks: [backend]
+
+  postgres:
+    image: postgres:17
+    container_name: shiqu-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-shiqu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?需要在 .env 设置 POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-shiqu}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-shiqu} -d ${POSTGRES_DB:-shiqu}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+volumes:
+  pgdata:
+    name: shiqu_pgdata
+  drive:
+    name: shiqu_drive
+
+networks:
+  backend:
+    name: shiqu_backend
+    ipam:
+      config:
+        # 固定网段，downloader 的出网策略要按它放行内网回调
+        - subnet: 172.28.0.0/16
