@@ -53,6 +53,9 @@ export function explainDownloadError(raw: string): string {
   if (text.includes('private video') || text.includes('members-only') || text.includes('join this channel')) {
     return `${raw}\n提示：需要账号权限（私有/会员内容），导入有权限账号的 cookies 后再试。`;
   }
+  if (text.includes('requested format is not available')) {
+    return `${raw}\n提示：该视频没有所选画质，下载器已自动回退到最高可用画质；如果仍失败，试试升级 yt-dlp。`;
+  }
   if (text.includes('video unavailable') || text.includes('this video is not available')) {
     return `${raw}\n提示：视频已被删除或区域受限。`;
   }

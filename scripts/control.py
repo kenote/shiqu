@@ -24,40 +24,23 @@ def task_snapshot(task_id):
 
 
 QUALITY_FORMATS = {
-    "1080": "bv*[height<=1080]+ba/b[height<=1080]/b",
-    "720": "bv*[height<=720]+ba/b[height<=720]/b",
-    "480": "bv*[height<=480]+ba/b[height<=480]/b",
+    "1080": "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b",
+    "720": "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b",
+    "480": "bv*[height<=480]+ba/b[height<=480]/bv*+ba/b",
     "best": "bv*+ba/b",
 }
+# 纯音视频分离、没有合并流的站点，最后一级兜底
+FALLBACK_FORMAT = "bv*+ba/b"
 
 
-def run_ytdlp(task_id, url, outdir, cookies_path=None, quality="1080"):
-    os.makedirs(outdir, exist_ok=True)
-    args = [
-        "--no-playlist",
-        "--newline",
-        "--no-warnings",
-        "--no-mtime",
-        "-P", outdir,
-        "-o", "%(title).150B [%(id)s].%(ext)s",
-        "--progress-template",
-        "download:%(progress.downloaded_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s",
-    ]
-    if cookies_path:
-        args += ["--cookies", cookies_path]
-    fmt = QUALITY_FORMATS.get(quality or "1080", QUALITY_FORMATS["1080"])
-    args += ["-f", fmt, "--merge-output-format", "mp4"]
-    cmd = ["python3", "-m", "yt_dlp", *args, url]
-    print(f"[control] ytdlp start task={task_id} quality={quality} fmt={fmt}", flush=True)
-
+def _spawn(task_id, cmd):
+    """跑一条命令，边读边更新进度；返回 (退出码, 最后一行输出)。"""
     try:
         proc = subprocess.Popen(
             cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
         )
     except Exception as exc:  # noqa: BLE001
-        with LOCK:
-            TASKS[task_id].update(status="error", error=str(exc)[:500])
-        return
+        return 1, str(exc)
 
     with LOCK:
         TASKS[task_id]["proc"] = proc
@@ -85,6 +68,39 @@ def run_ytdlp(task_id, url, outdir, cookies_path=None, quality="1080"):
 
     code = proc.wait()
     with LOCK:
+        TASKS[task_id].pop("proc", None)
+    return code, last
+
+
+def run_ytdlp(task_id, url, outdir, cookies_path=None, quality="1080"):
+    os.makedirs(outdir, exist_ok=True)
+    base = [
+        "--no-playlist",
+        "--newline",
+        "--no-warnings",
+        "--no-mtime",
+        "-P", outdir,
+        "-o", "%(title).150B [%(id)s].%(ext)s",
+        "--progress-template",
+        "download:%(progress.downloaded_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s",
+    ]
+    if cookies_path:
+        base += ["--cookies", cookies_path]
+
+    def build(fmt):
+        return ["python3", "-m", "yt_dlp", *base, "-f", fmt, "--merge-output-format", "mp4", url]
+
+    fmt = QUALITY_FORMATS.get(quality or "1080", QUALITY_FORMATS["1080"])
+    print(f"[control] ytdlp start task={task_id} quality={quality} fmt={fmt}", flush=True)
+
+    code, last = _spawn(task_id, build(fmt))
+
+    # 指定画质不存在（或只有分离流）时，退回最高可用，而不是直接失败
+    if code != 0 and "requested format is not available" in (last or "").lower() and fmt != FALLBACK_FORMAT:
+        print(f"[control] 画质 {quality}p 不可用，回退到最高可用画质重试", flush=True)
+        code, last = _spawn(task_id, build(FALLBACK_FORMAT))
+
+    with LOCK:
         if task_id not in TASKS:
             return
         if TASKS[task_id].get("canceled"):
@@ -93,7 +109,6 @@ def run_ytdlp(task_id, url, outdir, cookies_path=None, quality="1080"):
             TASKS[task_id].update(status="complete", speed=0, error=None)
         else:
             TASKS[task_id].update(status="error", speed=0, error=(last or f"yt-dlp 退出码 {code}")[:500])
-        TASKS[task_id].pop("proc", None)
 
 
 def make_thumb(src, dest):
