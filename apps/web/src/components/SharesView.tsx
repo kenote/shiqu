@@ -55,7 +55,7 @@ export default function SharesView() {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm text-slate-800 dark:text-slate-200">{share.nodeName}</span>
             <span className="block text-[11px] text-slate-500">
-              {formatBytes(share.nodeSize)}
+              {share.nodeIsDir ? '文件夹' : formatBytes(share.nodeSize)}
               {share.hasCode ? ' · 有提取码' : ''}
             </span>
           </span>

@@ -81,6 +81,7 @@ export interface ShareItem {
   nodeName: string;
   nodeSize: number;
   nodeMime: string | null;
+  nodeIsDir: boolean;
   hasCode: boolean;
   expiresAt: string | null;
   maxDownloads: number | null;
@@ -88,10 +89,27 @@ export interface ShareItem {
   createdAt: string;
 }
 
+export interface SharedItem {
+  id: string;
+  name: string;
+  isDir: boolean;
+  size: number;
+  mime: string | null;
+  updatedAt: string;
+}
+
+export interface SharedListing {
+  root: { id: string; name: string };
+  folder: { id: string; name: string };
+  ancestors: Array<{ id: string; name: string }>;
+  items: SharedItem[];
+}
+
 export interface PublicShareMeta {
   name: string;
   size: number;
   mime: string | null;
+  isDir: boolean;
   hasCode: boolean;
   expiresAt: string | null;
   maxDownloads: number | null;
@@ -283,8 +301,28 @@ export const api = {
       headers: code ? { 'x-share-code': code } : {},
     }),
 
-  shareContentUrl: (token: string, code?: string | null) =>
-    `/api/v1/s/${encodeURIComponent(token)}/content${code ? `?code=${encodeURIComponent(code)}` : ''}`,
+  shareContentUrl: (token: string, code?: string | null, id?: string | null) => {
+    const params = new URLSearchParams();
+    if (code) params.set('code', code);
+    if (id) params.set('id', id);
+    const query = params.toString();
+    return `/api/v1/s/${encodeURIComponent(token)}/content${query ? `?${query}` : ''}`;
+  },
+
+  shareArchiveUrl: (token: string, code?: string | null, id?: string | null) => {
+    const params = new URLSearchParams();
+    if (code) params.set('code', code);
+    if (id) params.set('id', id);
+    const query = params.toString();
+    return `/api/v1/s/${encodeURIComponent(token)}/archive${query ? `?${query}` : ''}`;
+  },
+
+  shareList: (token: string, code?: string | null, id?: string | null) => {
+    const query = id ? `?id=${encodeURIComponent(id)}` : '';
+    return request<SharedListing>(`/api/v1/s/${encodeURIComponent(token)}/list${query}`, {
+      headers: code ? { 'x-share-code': code } : {},
+    });
+  },
 
   listDownloads: () => request<{ items: DownloadTask[] }>('/api/v1/downloads'),
 

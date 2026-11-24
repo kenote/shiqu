@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { api, ApiError, type PublicShareMeta } from '../lib/api.js';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import {
+  api,
+  ApiError,
+  type PublicShareMeta,
+  type SharedListing,
+} from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
-import { DownloadIcon } from './icons.js';
+import { DownloadIcon, FolderIcon } from './icons.js';
 import Logo from './Logo.js';
 import Markdown from './Markdown.js';
 import OfficePreview from './OfficePreview.js';
@@ -17,6 +22,11 @@ export default function SharePage({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState<string | null>(null);
 
+  const [folderId, setFolderId] = useState<string | null>(null);
+  const [listing, setListing] = useState<SharedListing | null>(null);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+
   const load = useCallback(
     async (candidate?: string) => {
       setBusy(true);
@@ -25,6 +35,8 @@ export default function SharePage({ token }: { token: string }) {
         setMeta(data);
         setState('ready');
         setError(null);
+        setFolderId(null);
+        setListing(null);
         if (candidate) sessionStorage.setItem(`shiq:share:${token}`, candidate);
       } catch (err) {
         const apiError = err instanceof ApiError ? err : null;
@@ -54,7 +66,30 @@ export default function SharePage({ token }: { token: string }) {
     await load(code.trim());
   };
 
+  // 分享文件夹时按需拉目录
+  useEffect(() => {
+    if (state !== 'ready' || !meta?.isDir) return;
+    let alive = true;
+    setListLoading(true);
+    setListError(null);
+    api
+      .shareList(token, code || null, folderId ?? undefined)
+      .then((data) => {
+        if (alive) setListing(data);
+      })
+      .catch((err: unknown) => {
+        if (alive) setListError(err instanceof Error ? err.message : '读取目录失败');
+      })
+      .finally(() => {
+        if (alive) setListLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [state, meta?.isDir, code, folderId, token]);
+
   const url = api.shareContentUrl(token, code || null);
+  const archiveUrl = api.shareArchiveUrl(token, code || null, folderId ?? undefined);
   const isImage = meta?.mime?.startsWith('image/');
   const isVideo = meta?.mime?.startsWith('video/');
   const isAudio = meta?.mime?.startsWith('audio/');
@@ -125,7 +160,97 @@ export default function SharePage({ token }: { token: string }) {
             </div>
           )}
 
-          {state === 'ready' && meta && (
+          {state === 'ready' && meta && meta.isDir && (
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 px-6 py-4">
+                <div className="min-w-0">
+                  <p className="truncate text-sm text-slate-900 dark:text-slate-100">{meta.name}</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    文件夹
+                    {meta.expiresAt ? ` · 有效期至 ${new Date(meta.expiresAt).toLocaleString('zh-CN')}` : ' · 长期有效'}
+                    {meta.remainingDownloads !== null ? ` · 剩余 ${meta.remainingDownloads} 次` : ''}
+                  </p>
+                </div>
+                <a
+                  href={archiveUrl}
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-sky-400"
+                >
+                  <DownloadIcon width={16} height={16} />
+                  下载全部
+                </a>
+              </div>
+
+              <div className="px-4 py-3">
+                <div className="mb-2 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+                  <button
+                    type="button"
+                    onClick={() => setFolderId(null)}
+                    className="max-w-[12rem] truncate hover:text-sky-600 dark:hover:text-sky-300"
+                  >
+                    {listing?.root.name ?? meta.name}
+                  </button>
+                  {listing?.ancestors.map((ancestor) => (
+                    <Fragment key={ancestor.id}>
+                      <span>/</span>
+                      <button
+                        type="button"
+                        onClick={() => setFolderId(ancestor.id)}
+                        className="max-w-[10rem] truncate hover:text-sky-600 dark:hover:text-sky-300"
+                      >
+                        {ancestor.name}
+                      </button>
+                    </Fragment>
+                  ))}
+                  {listing && listing.folder.id !== listing.root.id && (
+                    <Fragment>
+                      <span>/</span>
+                      <span className="max-w-[10rem] truncate text-slate-700 dark:text-slate-300">
+                        {listing.folder.name}
+                      </span>
+                    </Fragment>
+                  )}
+                </div>
+
+                {listLoading && <p className="py-10 text-center text-sm text-slate-500">读取目录…</p>}
+                {listError && <p className="py-10 text-center text-sm text-rose-600 dark:text-rose-300">{listError}</p>}
+                {!listLoading && !listError && listing?.items.length === 0 && (
+                  <p className="py-10 text-center text-sm text-slate-500">这个文件夹是空的</p>
+                )}
+
+                {!listLoading &&
+                  listing?.items.map((item) =>
+                    item.isDir ? (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setFolderId(item.id)}
+                        className="flex w-full items-center gap-2 border-b border-slate-200 py-2.5 text-left text-sm text-slate-800 last:border-0 hover:text-sky-600 dark:border-white/10 dark:text-slate-200 dark:hover:text-sky-300"
+                      >
+                        <FolderIcon width={16} height={16} className="shrink-0 text-sky-500" />
+                        <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                        <span className="text-[11px] text-slate-500">文件夹</span>
+                      </button>
+                    ) : (
+                      <div
+                        key={item.id}
+                        className="flex items-center gap-3 border-b border-slate-200 py-2.5 text-sm text-slate-800 last:border-0 dark:border-white/10 dark:text-slate-200"
+                      >
+                        <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                        <span className="shrink-0 text-[11px] text-slate-500">{formatBytes(item.size)}</span>
+                        <a
+                          href={api.shareContentUrl(token, code || null, item.id)}
+                          className="shrink-0 rounded-md border border-slate-200 px-2.5 py-0.5 text-[11px] text-slate-700 hover:bg-slate-900/5 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+                        >
+                          下载
+                        </a>
+                      </div>
+                    ),
+                  )}
+              </div>
+            </div>
+          )}
+
+          {state === 'ready' && meta && !meta.isDir && (
             <div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 px-6 py-4">
                 <div className="min-w-0">
@@ -180,9 +305,7 @@ export default function SharePage({ token }: { token: string }) {
           )}
         </div>
 
-        <p className="mt-6 text-center text-[11px] text-slate-400 dark:text-slate-600">
-          由「石渠」生成
-        </p>
+        <p className="mt-6 text-center text-[11px] text-slate-400 dark:text-slate-600">由「石渠」生成</p>
       </div>
     </div>
   );

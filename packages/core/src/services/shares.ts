@@ -31,6 +31,7 @@ export interface ShareDto {
   nodeName: string;
   nodeSize: number;
   nodeMime: string | null;
+  nodeIsDir: boolean;
   hasCode: boolean;
   expiresAt: string | null;
   maxDownloads: number | null;
@@ -78,7 +79,6 @@ export async function createShare(
   const row = node.rows[0];
   if (!row) throw new ShareError('not_found', '文件不存在');
   if (row.trashed_at) throw new ShareError('not_found', '文件在回收站里，先还原再分享');
-  if (row.is_dir) throw new ShareError('is_directory', '暂不支持分享文件夹');
 
   const token = newToken(16);
   const codeHash = input.code ? hashCode(input.code, input.pepper) : null;
@@ -98,12 +98,13 @@ export async function createShare(
     name: row.name,
     size: Number(row.size),
     mime: null,
+    isDir: row.is_dir,
   });
 }
 
 function toShareDto(
   row: ShareRow,
-  node: { name: string; size: number; mime: string | null },
+  node: { name: string; size: number; mime: string | null; isDir: boolean },
 ): ShareDto {
   return {
     id: row.id,
@@ -112,6 +113,7 @@ function toShareDto(
     nodeName: node.name,
     nodeSize: node.size,
     nodeMime: node.mime,
+    nodeIsDir: node.isDir,
     hasCode: row.code_hash !== null,
     expiresAt: row.expires_at ? row.expires_at.toISOString() : null,
     maxDownloads: row.max_downloads,
@@ -122,14 +124,18 @@ function toShareDto(
 }
 
 export async function listShares(pool: Pool, userId: string): Promise<ShareDto[]> {
-  const { rows } = await pool.query<ShareRow & { name: string; size: string; mime: string | null }>(
-    `select ${SHARE_COLUMNS}, n.name, n.size, n.mime
+  const { rows } = await pool.query<
+    ShareRow & { name: string; size: string; mime: string | null; is_dir: boolean }
+  >(
+    `select ${SHARE_COLUMNS}, n.name, n.size, n.mime, n.is_dir
        from shares s join nodes n on n.id = s.node_id
       where s.user_id = $1 and s.revoked_at is null and n.trashed_at is null
       order by s.created_at desc`,
     [userId],
   );
-  return rows.map((row) => toShareDto(row, { name: row.name, size: Number(row.size), mime: row.mime }));
+  return rows.map((row) =>
+    toShareDto(row, { name: row.name, size: Number(row.size), mime: row.mime, isDir: row.is_dir }),
+  );
 }
 
 export async function revokeShare(pool: Pool, userId: string, shareId: string): Promise<void> {
@@ -141,7 +147,15 @@ export async function revokeShare(pool: Pool, userId: string, shareId: string): 
 
 export interface ShareBundle {
   share: ShareRow;
-  node: { id: string; name: string; size: number; mime: string | null; content_hash: string | null };
+  node: {
+    id: string;
+    name: string;
+    path: string;
+    size: number;
+    mime: string | null;
+    content_hash: string | null;
+    is_dir: boolean;
+  };
 }
 
 export async function resolveShare(
@@ -168,11 +182,15 @@ export async function resolveShare(
   const node = await pool.query<{
     id: string;
     name: string;
+    path: string;
     size: string;
     mime: string | null;
     content_hash: string | null;
+    is_dir: boolean;
     trashed_at: Date | null;
-  }>('select id, name, size, mime, content_hash, trashed_at from nodes where id = $1', [share.node_id]);
+  }>('select id, name, path, size, mime, content_hash, is_dir, trashed_at from nodes where id = $1', [
+    share.node_id,
+  ]);
 
   const row = node.rows[0];
   if (!row || row.trashed_at) return { ok: false, reason: 'node_missing' };
@@ -184,9 +202,11 @@ export async function resolveShare(
       node: {
         id: row.id,
         name: row.name,
+        path: row.path,
         size: Number(row.size),
         mime: row.mime,
         content_hash: row.content_hash,
+        is_dir: row.is_dir,
       },
     },
   };

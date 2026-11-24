@@ -261,9 +261,7 @@ export default function Files({
     if (!node.isDir && (node.mime === 'application/zip' || /\.zip$/i.test(node.name))) {
       items.push({ label: '解压到当前文件夹', onSelect: () => void extractArchive(node) });
     }
-    if (!node.isDir) {
-      items.push({ label: '分享', onSelect: () => setModal({ kind: 'share', node }) });
-    }
+    items.push({ label: '分享', onSelect: () => setModal({ kind: 'share', node }) });
     items.push({ label: '重命名', onSelect: () => setModal({ kind: 'rename', node }) });
     items.push({ label: '移动到…', onSelect: () => setModal({ kind: 'move', node }) });
     items.push({ label: '移到回收站', danger: true, onSelect: () => setModal({ kind: 'delete', node }) });

@@ -66,7 +66,7 @@ export default function ShareDialog({ node, onClose }: { node: NodeDto; onClose:
       <Modal title="分享已创建" onClose={onClose}>
         <div className="space-y-3">
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            {node.name} · {formatBytes(node.size)}
+            {node.name} · {node.isDir ? '文件夹' : formatBytes(node.size)}
           </p>
 
           <div className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 p-3">
