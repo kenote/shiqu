@@ -120,7 +120,7 @@ export default function FileBrowser({
             onMenu(node, event.clientX, event.clientY);
           }}
           className={`group flex cursor-default items-center gap-3 rounded-lg px-2 py-2 text-sm transition ${
-            selected.has(node.id) ? 'bg-sky-500/10 text-sky-100' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04]'
+            selected.has(node.id) ? 'bg-sky-500/10 text-sky-700 dark:text-sky-100' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04]'
           }`}
         >
           <input

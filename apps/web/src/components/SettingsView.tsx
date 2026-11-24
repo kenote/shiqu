@@ -180,7 +180,7 @@ export default function SettingsView({ me }: { me: Me }) {
           <div className="mb-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
             <p className="text-[11px] text-emerald-700 dark:text-emerald-200">新密码（只显示这一次）：</p>
             <div className="mt-1 flex items-center gap-2">
-              <code className="flex-1 break-all font-mono text-sm text-emerald-100">{secret}</code>
+              <code className="flex-1 break-all font-mono text-sm text-emerald-800 dark:text-emerald-100">{secret}</code>
               <button
                 type="button"
                 onClick={() => void navigator.clipboard.writeText(secret)}
