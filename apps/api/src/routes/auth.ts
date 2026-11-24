@@ -18,6 +18,7 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ApiError } from '../lib/http.js';
 import { createMailer } from '../lib/mailer.js';
+import { passwordProblem } from '../lib/password-policy.js';
 import { requireUser, SESSION_COOKIE } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
@@ -285,26 +286,17 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     const newPassword = typeof body?.newPassword === 'string' ? body.newPassword : '';
     const code = typeof body?.code === 'string' ? body.code.trim() : '';
 
-    if (!newPassword) throw new ApiError(400, 'bad_request', '新密码必填');
-    if (newPassword.length < 8) throw new ApiError(400, 'weak_password', '新密码至少 8 位');
-    if (newPassword.length > 128) throw new ApiError(400, 'bad_request', '新密码太长了');
+    const problem = passwordProblem(newPassword);
+    if (problem) throw new ApiError(400, 'weak_password', problem);
 
-    const owner = await isOwner(ctx.pool, user.id);
+    const account = await findUserByEmail(ctx.pool, user.email);
+    if (!account) throw new ApiError(401, 'unauthenticated', '账号不存在');
+    if (await verifyPassword(newPassword, account.passwordHash)) {
+      throw new ApiError(400, 'bad_password', '新密码不能和当前密码相同');
+    }
 
-    if (owner) {
-      if (!currentPassword) throw new ApiError(400, 'bad_request', '所有者账号需要当前密码');
-      if (newPassword === currentPassword) {
-        throw new ApiError(400, 'bad_request', '新密码不能和当前密码相同');
-      }
-      const result = await changePassword(
-        ctx.pool,
-        user.id,
-        currentPassword,
-        newPassword,
-        request.sessionToken,
-      );
-      if (result !== 'ok') throw new ApiError(401, 'bad_current_password', '当前密码不正确');
-    } else {
+    if (mailer.configured) {
+      // 配了 SMTP：邮箱验证码，不用当前密码
       if (!code) throw new ApiError(400, 'bad_request', '需要邮箱验证码');
       try {
         const ok = await consumeCode(ctx.pool, user.id, 'password', code);
@@ -314,6 +306,17 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
         throw err;
       }
       await setPassword(ctx.pool, user.id, newPassword, request.sessionToken);
+    } else {
+      // 没配 SMTP：当前密码
+      if (!currentPassword) throw new ApiError(400, 'bad_request', '未配置 SMTP，需要当前密码');
+      const result = await changePassword(
+        ctx.pool,
+        user.id,
+        currentPassword,
+        newPassword,
+        request.sessionToken,
+      );
+      if (result !== 'ok') throw new ApiError(401, 'bad_current_password', '当前密码不正确');
     }
 
     void writeAudit(ctx.pool, {
@@ -340,15 +343,14 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     return { user: sessionPayload(user, reserved, owner, mailer.configured) };
   });
 
-  // 改密码验证码：给非所有者账号发（所有者直接用当前密码）；改邮箱走 /auth/email/code
+  // 改密码验证码：配置了 SMTP 才能用（未配置时用当前密码）；改邮箱走 /auth/email/code
   app.post('/api/v1/auth/code', async (request) => {
     const user = requireUser(request);
     const body = request.body as { purpose?: unknown } | undefined;
     const purpose = body?.purpose === 'password' ? 'password' : null;
     if (!purpose) throw new ApiError(400, 'bad_request', 'purpose 只能是 password');
-
-    if (await isOwner(ctx.pool, user.id)) {
-      throw new ApiError(400, 'owner_uses_password', '所有者账号请直接用当前密码');
+    if (!mailer.configured) {
+      throw new ApiError(400, 'smtp_not_configured', '未配置 SMTP，改密码请用当前密码');
     }
 
     try {

@@ -7,6 +7,7 @@ import {
   type Me,
   type StorageOverview,
 } from '../lib/api.js';
+import { PASSWORD_STRENGTH_LABELS, passwordProblem, passwordStrength } from '../lib/password.js';
 import { formatBytes, formatDate } from '../lib/upload.js';
 import ThemeSwitcher from './ThemeSwitcher.js';
 
@@ -59,6 +60,64 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+function PasswordStrength({ password }: { password: string }) {
+  const score = passwordStrength(password);
+  const colors = ['bg-slate-300', 'bg-rose-400', 'bg-amber-400', 'bg-sky-400', 'bg-emerald-400'];
+  return (
+    <div className="mt-1 flex items-center gap-1">
+      {[1, 2, 3, 4].map((step) => (
+        <span
+          key={step}
+          className={`h-1 flex-1 rounded-full ${
+            step <= score ? colors[score] : 'bg-slate-200 dark:bg-white/10'
+          }`}
+        />
+      ))}
+      <span className="ml-1 w-9 text-right text-[10px] text-slate-500">
+        {PASSWORD_STRENGTH_LABELS[score]}
+      </span>
+    </div>
+  );
+}
+
+function PasswordField({
+  label,
+  value,
+  onChange,
+  autoComplete,
+  strength = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete?: string;
+  strength?: boolean;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <label className="block">
+      <span className="text-[11px] text-slate-500">{label}</span>
+      <div className="relative mt-1">
+        <input
+          type={visible ? 'text' : 'password'}
+          autoComplete={autoComplete}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 pr-12 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((current) => !current)}
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-1 text-[11px] text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+        >
+          {visible ? '隐藏' : '显示'}
+        </button>
+      </div>
+      {strength && value && <PasswordStrength password={value} />}
+    </label>
+  );
+}
+
 export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) {
   const [passwords, setPasswords] = useState<AppPassword[] | null>(null);
   const [audit, setAudit] = useState<AuditItem[] | null>(null);
@@ -83,7 +142,6 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   const [emailMsg, setEmailMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pwdCurrent, setPwdCurrent] = useState('');
   const [pwdNext, setPwdNext] = useState('');
-  const [pwdConfirm, setPwdConfirm] = useState('');
   const [pwdBusy, setPwdBusy] = useState(false);
   const [pwdMsg, setPwdMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -182,24 +240,20 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   const submitPassword = async (event: React.FormEvent) => {
     event.preventDefault();
     setPwdMsg(null);
-    if (pwdNext.length < 8) {
-      setPwdMsg({ ok: false, text: '新密码至少 8 位' });
-      return;
-    }
-    if (pwdNext !== pwdConfirm) {
-      setPwdMsg({ ok: false, text: '两次输入的新密码不一致' });
+    const problem = passwordProblem(pwdNext);
+    if (problem) {
+      setPwdMsg({ ok: false, text: problem });
       return;
     }
     setPwdBusy(true);
     try {
       await api.changePassword(
         pwdNext,
-        me.isOwner ? { currentPassword: pwdCurrent } : { code: pwdCode },
+        me.smtpConfigured ? { code: pwdCode } : { currentPassword: pwdCurrent },
       );
       setPwdMsg({ ok: true, text: '密码已更新，其他设备已强制退出登录' });
       setPwdCurrent('');
       setPwdNext('');
-      setPwdConfirm('');
       setPwdCode('');
     } catch (err) {
       setPwdMsg({ ok: false, text: err instanceof Error ? err.message : '修改失败' });
@@ -212,11 +266,9 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-6">
       <Section
         title="账号与密码"
-        hint={`当前登录：${me.email}。${
-          me.smtpConfigured
-            ? '改邮箱不需要密码，原邮箱和新邮箱各收一个验证码；'
-            : '未配置 SMTP，改邮箱需要当前密码；'
-        }改密码${me.isOwner ? '需要当前密码' : '需要发送到当前邮箱的验证码'}。`}
+        hint={`当前登录：${me.email}。改邮箱${
+          me.smtpConfigured ? '用原邮箱和新邮箱两个验证码' : '用当前密码'
+        }；改密码${me.smtpConfigured ? '用发送到当前邮箱的验证码' : '用当前密码'}。`}
       >
         <form onSubmit={submitEmail} className="mb-5 space-y-3 border-b border-slate-200 pb-5 dark:border-white/10">
           <div className={me.smtpConfigured ? 'grid gap-3 sm:grid-cols-3' : 'grid gap-3 sm:grid-cols-2'}>
@@ -255,16 +307,12 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
                 </label>
               </>
             ) : (
-              <label className="block">
-                <span className="text-[11px] text-slate-500">当前密码</span>
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  value={emailPassword}
-                  onChange={(event) => setEmailPassword(event.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
-                />
-              </label>
+              <PasswordField
+                label="当前密码"
+                value={emailPassword}
+                onChange={setEmailPassword}
+                autoComplete="current-password"
+              />
             )}
           </div>
 
@@ -308,40 +356,16 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
         </form>
 
         <form onSubmit={submitPassword} className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="block">
-              <span className="text-[11px] text-slate-500">新密码（≥8 位）</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={pwdNext}
-                onChange={(event) => setPwdNext(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
-              />
-            </label>
-            <label className="block">
-              <span className="text-[11px] text-slate-500">再输一次</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={pwdConfirm}
-                onChange={(event) => setPwdConfirm(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
-              />
-            </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <PasswordField
+              label="新密码"
+              value={pwdNext}
+              onChange={setPwdNext}
+              autoComplete="new-password"
+              strength
+            />
 
-            {me.isOwner ? (
-              <label className="block">
-                <span className="text-[11px] text-slate-500">当前密码</span>
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  value={pwdCurrent}
-                  onChange={(event) => setPwdCurrent(event.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
-                />
-              </label>
-            ) : (
+            {me.smtpConfigured ? (
               <label className="block">
                 <span className="text-[11px] text-slate-500">密码验证码</span>
                 <div className="mt-1 flex gap-1">
@@ -362,13 +386,24 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
                   </button>
                 </div>
               </label>
+            ) : (
+              <PasswordField
+                label="当前密码"
+                value={pwdCurrent}
+                onChange={setPwdCurrent}
+                autoComplete="current-password"
+              />
             )}
           </div>
+
+          <p className="text-[11px] text-slate-500">
+            8 位以上，同时包含字母和数字，不能有连续字符（如 123、abc）。
+          </p>
 
           <div className="flex items-center gap-3">
             <button
               type="submit"
-              disabled={pwdBusy || !pwdNext || (me.isOwner ? !pwdCurrent : pwdCode.length !== 6)}
+              disabled={pwdBusy || !pwdNext || (me.smtpConfigured ? pwdCode.length !== 6 : !pwdCurrent)}
               className="rounded-lg bg-sky-500 px-4 py-1.5 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
             >
               {pwdBusy ? '保存中…' : '修改密码'}
