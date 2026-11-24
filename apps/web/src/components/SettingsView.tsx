@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type AppPassword, type AuditItem, type CookieStatus, type Me } from '../lib/api.js';
-import { formatDate } from '../lib/upload.js';
+import {
+  api,
+  type AppPassword,
+  type AuditItem,
+  type CookieStatus,
+  type Me,
+  type StorageOverview,
+} from '../lib/api.js';
+import { formatBytes, formatDate } from '../lib/upload.js';
 import ThemeSwitcher from './ThemeSwitcher.js';
 
 const ACTION_LABELS: Record<string, string> = {
@@ -59,6 +66,7 @@ export default function SettingsView({ me }: { me: Me }) {
   const [secret, setSecret] = useState<string | null>(null);
   const [cookies, setCookies] = useState<CookieStatus | null>(null);
   const [tools, setTools] = useState<{ aria2: string; ffmpeg: string; ytdlp: string } | null>(null);
+  const [storage, setStorage] = useState<StorageOverview | null>(null);
   const [upgrading, setUpgrading] = useState<string | null>(null);
   const [upgradeNote, setUpgradeNote] = useState<string | null>(null);
   const [pwdCurrent, setPwdCurrent] = useState('');
@@ -78,6 +86,7 @@ export default function SettingsView({ me }: { me: Me }) {
     setAudit(logs.items);
     setCookies(await api.cookieStatus().catch(() => null));
     setTools(await api.toolVersions().catch(() => null));
+    setStorage(await api.storageOverview().catch(() => null));
   }, []);
 
   useEffect(() => {
@@ -179,6 +188,79 @@ export default function SettingsView({ me }: { me: Me }) {
             )}
           </div>
         </form>
+      </Section>
+
+      <Section
+        title="存储配额"
+        hint="逻辑用量按文件大小累计（同一内容存多份也各算一次）；物理占用是去重后 blob 的真实体积。"
+      >
+        {storage === null && <p className="text-xs text-slate-500">读取中…</p>}
+        {storage && (
+          <div className="space-y-4">
+            <div>
+              <div className="mb-1.5 flex items-baseline justify-between text-[11px] text-slate-500">
+                <span>
+                  已用 {formatBytes(storage.usedBytes)}
+                  {storage.reservedBytes > 0 && `（另有 ${formatBytes(storage.reservedBytes)} 上传/下载中预留）`}
+                </span>
+                <span>配额 {formatBytes(storage.quotaBytes)}</span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                <div
+                  className="h-full rounded-full bg-sky-500"
+                  style={{
+                    width: `${Math.min(100, ((storage.usedBytes + storage.reservedBytes) / Math.max(1, storage.quotaBytes)) * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-2 text-[11px] sm:grid-cols-2">
+              <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
+                <span className="text-slate-500">物理占用（去重后）</span>
+                <span className="font-mono text-slate-700 dark:text-slate-200">
+                  {formatBytes(storage.blobBytes)}
+                </span>
+              </div>
+              <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
+                <span className="text-slate-500">文件块数量</span>
+                <span className="font-mono text-slate-700 dark:text-slate-200">{storage.blobCount}</span>
+              </div>
+              <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
+                <span className="text-slate-500">去重节省</span>
+                <span className="font-mono text-emerald-600 dark:text-emerald-300">
+                  {formatBytes(Math.max(0, storage.usedBytes - storage.blobBytes))}
+                </span>
+              </div>
+              <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
+                <span className="text-slate-500">磁盘可用</span>
+                <span className="font-mono text-slate-700 dark:text-slate-200">
+                  {formatBytes(storage.disk.freeBytes)} / {formatBytes(storage.disk.totalBytes)}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-baseline justify-between text-[11px] text-slate-500">
+                <span>存储卷水位</span>
+                <span>{storage.disk.usedPercent}%</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                <div
+                  className={`h-full rounded-full ${
+                    storage.disk.usedPercent >= 95
+                      ? 'bg-rose-500'
+                      : storage.disk.usedPercent >= 85
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500'
+                  }`}
+                  style={{ width: `${Math.min(100, storage.disk.usedPercent)}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500">85% 告警、95% 拒绝新写入。</p>
+            </div>
+          </div>
+        )}
       </Section>
 
       <Section title="外观" hint="跟随系统会随操作系统的深浅色设置自动切换。">

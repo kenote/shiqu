@@ -120,6 +120,15 @@ export interface AuditItem {
   at: string;
 }
 
+export interface StorageOverview {
+  quotaBytes: number;
+  usedBytes: number;
+  reservedBytes: number;
+  blobCount: number;
+  blobBytes: number;
+  disk: { freeBytes: number; totalBytes: number; usedPercent: number };
+}
+
 export interface CookieStatus {
   configured: boolean;
   domains: number;
@@ -296,6 +305,8 @@ export const api = {
     }),
 
   deleteCookies: () => request<null>('/api/v1/cookies', { method: 'DELETE' }),
+
+  storageOverview: () => request<StorageOverview>('/api/v1/system/storage'),
 
   toolVersions: () =>
     request<{ aria2: string; ffmpeg: string; ytdlp: string; ytdlpPath: string }>('/api/v1/system/tools'),

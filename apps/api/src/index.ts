@@ -6,6 +6,7 @@ import {
   ensureRootNode,
   LocalStorageDriver,
   migrate,
+  pruneExpiredUploads,
   purgeExpiredTrash,
   reconcileBlobs,
   sweepStaging,
@@ -78,7 +79,8 @@ async function main(): Promise<void> {
 
   const activeUploadIds = async (): Promise<ReadonlySet<string>> => {
     const { rows } = await pool.query<{ id: string }>(
-      `select id::text as id from uploads where status in ('active', 'assembling')`,
+      `select id::text as id from uploads
+        where status in ('active', 'assembling') and expires_at > now()`,
     );
     return new Set(rows.map((row) => row.id));
   };
@@ -98,6 +100,19 @@ async function main(): Promise<void> {
       .catch((err: unknown) => app.log.error({ err }, 'staging 清理失败'));
   }, config.gcIntervalMs);
   gcTimer.unref();
+
+  // 过期上传会话：每小时清一次。不清的话 staging 会一直被 active 挡住，
+  // 配额展示里也会凭空多出一块预留。
+  const pruneUploads = () => {
+    pruneExpiredUploads(pool, storage)
+      .then((count) => {
+        if (count > 0) app.log.info({ count }, '已清理过期上传会话');
+      })
+      .catch((err: unknown) => app.log.error({ err }, '清理过期上传会话失败'));
+  };
+  pruneUploads();
+  const uploadTimer = setInterval(pruneUploads, 60 * 60 * 1000);
+  uploadTimer.unref();
 
   // 5) 回收站过期清理（每 6 小时扫一次）
   const trashTimer = setInterval(() => {
@@ -132,6 +147,7 @@ async function main(): Promise<void> {
       app.log.info({ signal }, '正在退出');
       clearInterval(gcTimer);
       clearInterval(trashTimer);
+      clearInterval(uploadTimer);
       clearInterval(reconcileTimer);
       manager.stop();
       void app
