@@ -69,4 +69,6 @@ echo "[deploy] 健康检查"
 ssh "$HOST" 'sleep 5; curl -s -o /dev/null -w "health=%{http_code}\n" http://127.0.0.1:8080/healthz || true'
 
 echo
-echo "访问：ssh -L 8080:127.0.0.1:8080 $HOST  然后打开 http://127.0.0.1:8080"
+echo "访问：https://shiqu.kenote.site（阶段 B，Caddy + TLS）"
+echo "调试：ssh -L 8080:127.0.0.1:8080 $HOST"
+echo "注意：已开 COOKIE_SECURE，用 http 隧道登录不会保留会话，只能在 https 下用浏览器。"

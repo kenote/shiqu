@@ -46,7 +46,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    networks: [backend]
+    networks: [backend, edge]
 
   downloader:
     build:
@@ -89,3 +89,7 @@ networks:
     ipam:
       config:
         - subnet: 172.28.0.0/16
+  # 阶段 B：与宿主上的 Caddy 共用网络，Caddy 直接反代 shiqu-api:8080
+  edge:
+    name: openmausbot_default
+    external: true

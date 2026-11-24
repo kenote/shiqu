@@ -29,9 +29,15 @@
 
 ## 访问
 
+**已启用 TLS**：<https://shiqu.kenote.site>（Let's Encrypt 证书，自动续期）。
+Caddy 在宿主上反代 `shiqu-api:8080`，api 仍然只绑 `127.0.0.1:8080`。
+
+调试用途：
+
 ```bash
 ssh -L 8080:127.0.0.1:8080 Hermas
-# 浏览器打开 http://127.0.0.1:8080
+# http://127.0.0.1:8080 只适合看 /healthz /metrics；
+# 因为 COOKIE_SECURE=true，http 下浏览器登录不会保留会话
 ```
 
 管理员邮箱 `admin@shiqu.local`，初始密码在首次部署时打印，也存在 `/mnt/data/shiqu/app/.env` 的
@@ -75,9 +81,10 @@ curl -s http://127.0.0.1:8080/metrics
 `/healthz` 在 85% 告警、95% 拒绝写入；`/metrics` 里有 `shiqu_storage_free_bytes`。
 `drive` 与 `pg` 在同一块盘（`/mnt/data`，1TB），盘满会同时打死数据库与导入，建议到 85% 就处理。
 
-## 阶段 B：上公网（TLS）
+## 阶段 B：上公网（TLS）— 已完成
 
-前置：一个域名，A 记录指向本机（例如 `shiqu.kenote.site → 104.204.69.177`）。
+已上线：`shiqu.kenote.site → 104.204.69.177`，证书由 Caddy 自动签发。
+下面是当时的操作记录，重装/迁移时照做。
 
 1) **放行端口**
 

@@ -38,11 +38,11 @@ ffmpeg 合流；进度同样走 SSE；视频缩略图由 downloader 里的 ffmpe
 
 ## 部署
 
-已支持一键部署到服务器（阶段 A：只绑 127.0.0.1，SSH 隧道访问）：
+线上地址：**https://shiqu.kenote.site**（Caddy + Let's Encrypt，阶段 B）。
+部署到服务器：
 
 ```bash
 ./scripts/deploy-server.sh Hermas
-ssh -L 8080:127.0.0.1:8080 Hermas   # 然后浏览器开 http://127.0.0.1:8080
 ```
 
 细节见 [docs/server-deploy.md](docs/server-deploy.md)。
