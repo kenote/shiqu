@@ -1,5 +1,6 @@
 import {
   createFolder,
+  ensurePrivateRoot,
   getAncestors,
   listTrash,
   moveNode,
@@ -60,6 +61,11 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
     const user = requireUser(request);
     const { id } = request.params as { id: string };
     return { ancestors: await getAncestors(ctx.pool, user.id, assertUuid(id, 'id')) };
+  });
+
+  app.get('/api/v1/private/root', async (request) => {
+    const user = requireUser(request);
+    return ensurePrivateRoot(ctx.pool, user.id);
   });
 
   app.get('/api/v1/trash', async (request) => {

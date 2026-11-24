@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { newToken } from '../auth/password.js';
 import type { Pool } from '../db.js';
+import { isInPrivateTree } from './privacy.js';
 
 export type ShareResolveReason =
   | 'not_found'
@@ -72,13 +73,23 @@ export async function createShare(
     maxDownloads?: number | null;
   },
 ): Promise<ShareDto> {
-  const node = await pool.query<{ name: string; is_dir: boolean; trashed_at: Date | null; size: string }>(
-    'select name, is_dir, trashed_at, size from nodes where id = $1 and user_id = $2',
+  const node = await pool.query<{
+    name: string;
+    path: string;
+    is_dir: boolean;
+    is_private: boolean;
+    trashed_at: Date | null;
+    size: string;
+  }>(
+    'select name, path, is_dir, is_private, trashed_at, size from nodes where id = $1 and user_id = $2',
     [input.nodeId, input.userId],
   );
   const row = node.rows[0];
   if (!row) throw new ShareError('not_found', '文件不存在');
   if (row.trashed_at) throw new ShareError('not_found', '文件在回收站里，先还原再分享');
+  if (row.path === '/' || (await isInPrivateTree(pool, input.userId, row))) {
+    throw new ShareError('private', '私密文件（或根目录）不能分享');
+  }
 
   const token = newToken(16);
   const codeHash = input.code ? hashCode(input.code, input.pepper) : null;
@@ -246,7 +257,7 @@ export async function hasActiveShareInSubtree(
   return (rows.length ?? 0) > 0;
 }
 
-export type ShareErrorCode = 'not_found' | 'is_directory' | 'in_share';
+export type ShareErrorCode = 'not_found' | 'is_directory' | 'in_share' | 'private';
 
 export class ShareError extends Error {
   override name = 'ShareError';

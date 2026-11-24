@@ -275,6 +275,8 @@ export const api = {
   removeNode: (id: string) =>
     request<null>(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  privateRoot: () => request<{ id: string; name: string; path: string }>('/api/v1/private/root'),
+
   listTrash: () => request<{ items: TrashItem[] }>('/api/v1/trash'),
 
   purgeAllTrash: () =>

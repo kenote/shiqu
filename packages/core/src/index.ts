@@ -46,6 +46,12 @@ export {
 } from './services/nodes.js';
 export { validateName, InvalidNameError } from './services/names.js';
 export { uniqueName } from './services/naming.js';
+export {
+  ensurePrivateRoot,
+  isInPrivateTree,
+  PRIVATE_ROOT_NAME,
+  type PrivateRoot,
+} from './services/privacy.js';
 
 export {
   streamArchive,

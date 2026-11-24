@@ -12,6 +12,7 @@ export default function TopBar({
   onNewFolder,
   showActions,
   view,
+  privateRootId,
 }: {
   ancestors: Ancestor[];
   onNavigate: (id: string | null) => void;
@@ -22,16 +23,28 @@ export default function TopBar({
   onUpload: () => void;
   onNewFolder: () => void;
   showActions: boolean;
-  view: 'files' | 'trash' | 'shares' | 'downloads' | 'settings';
+  view: 'files' | 'private' | 'trash' | 'shares' | 'downloads' | 'settings';
+  privateRootId?: string | null;
 }) {
-  const trail = ancestors.slice(1);
+  const trail =
+    view === 'private' && privateRootId
+      ? ancestors.filter((node) => node.id !== privateRootId).slice(1)
+      : ancestors.slice(1);
   const toggle = (active: boolean) =>
     `rounded-md p-1.5 transition ${active ? 'bg-slate-900/10 dark:bg-white/10 text-slate-900 dark:text-slate-100' : 'text-slate-500 hover:bg-slate-900/5 dark:hover:bg-white/5 hover:text-slate-700 dark:text-slate-300'}`;
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 dark:border-white/10 px-4">
       <div className="flex min-w-0 flex-1 items-center gap-1 text-sm">
-        {view === 'trash' ? (
+        {view === 'private' ? (
+          <button
+            type="button"
+            onClick={() => onNavigate(privateRootId ?? null)}
+            className="shrink-0 rounded px-1.5 py-1 text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
+          >
+            私密文件
+          </button>
+        ) : view === 'trash' ? (
           <span className="px-1.5 py-1 text-slate-800 dark:text-slate-200">回收站</span>
         ) : view === 'shares' ? (
           <span className="px-1.5 py-1 text-slate-800 dark:text-slate-200">分享</span>
@@ -48,7 +61,8 @@ export default function TopBar({
             全部文件
           </button>
         )}
-        {view === 'files' && trail.map((node, index) => {
+        {(view === 'files' || view === 'private') &&
+          trail.map((node, index) => {
           const isLast = index === trail.length - 1;
           return (
             <span key={node.id} className="flex min-w-0 items-center gap-1">

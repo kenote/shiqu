@@ -2,6 +2,8 @@ import type { Pool } from '../db.js';
 import type { StorageDriver } from '../storage/driver.js';
 import { toNodeDto, type NodeDto } from './nodes.js';
 import { validateName } from './names.js';
+import { isInPrivateTree } from './privacy.js';
+import { hasActiveShareInSubtree } from './shares.js';
 
 export type NodeErrorCode =
   | 'not_found'
@@ -24,7 +26,7 @@ export class NodeError extends Error {
   }
 }
 
-const COLUMNS = `id, parent_id, name, path, is_dir, size, content_hash, mime, created_at, updated_at`;
+const COLUMNS = `id, parent_id, name, path, is_dir, size, content_hash, mime, is_private, created_at, updated_at`;
 
 interface NodeRow {
   id: string;
@@ -35,6 +37,7 @@ interface NodeRow {
   size: string;
   content_hash: string | null;
   mime: string | null;
+  is_private: boolean;
   created_at: Date;
   updated_at: Date;
 }
@@ -43,19 +46,19 @@ async function resolveParent(
   client: { query: Pool['query'] },
   userId: string,
   parentId: string | null,
-): Promise<{ id: string; path: string }> {
+): Promise<{ id: string; path: string; is_private: boolean }> {
   if (parentId) {
-    const { rows } = await client.query<{ id: string; path: string; is_dir: boolean }>(
-      `select id, path, is_dir from nodes where id = $1 and user_id = $2 and trashed_at is null`,
+    const { rows } = await client.query<{ id: string; path: string; is_dir: boolean; is_private: boolean }>(
+      `select id, path, is_dir, is_private from nodes where id = $1 and user_id = $2 and trashed_at is null`,
       [parentId, userId],
     );
     const row = rows[0];
     if (!row) throw new NodeError('not_found', '目标目录不存在');
     if (!row.is_dir) throw new NodeError('not_dir', '目标不是目录');
-    return { id: row.id, path: row.path };
+    return { id: row.id, path: row.path, is_private: row.is_private };
   }
-  const { rows } = await client.query<{ id: string; path: string }>(
-    `select id, path from nodes where user_id = $1 and parent_id is null and path = '/' limit 1`,
+  const { rows } = await client.query<{ id: string; path: string; is_private: boolean }>(
+    `select id, path, is_private from nodes where user_id = $1 and parent_id is null and path = '/' limit 1`,
     [userId],
   );
   const root = rows[0];
@@ -113,11 +116,26 @@ export async function moveNode(
     if (node.path === '/') throw new NodeError('root_protected', '根目录不能移动或重命名');
 
     const nextName = input.name === undefined ? node.name : validateName(input.name);
+    if (node.is_private) {
+      throw new NodeError('root_protected', '「私密文件」目录不能移动或重命名');
+    }
     // parentId 为 null 表示"移动到根"，不是"把节点变成根节点"
     const nextParentId = input.parentId === undefined ? node.parent_id : input.parentId;
     const parent = await resolveParent(client, input.userId, nextParentId);
     if (parent.id === node.id || parent.path === node.path || parent.path.startsWith(`${node.path}/`)) {
       throw new NodeError('cycle', '不能把目录移动到它自己或它的子目录里');
+    }
+
+    // 移入私密文件树后公开链接必须失效，所以有生效中的分享时直接拒绝
+    const targetPrivate = await isInPrivateTree(pool, input.userId, {
+      path: parent.path,
+      is_private: parent.is_private,
+    });
+    if (targetPrivate) {
+      const shared = await hasActiveShareInSubtree(pool, input.userId, { id: node.id, path: node.path });
+      if (shared) {
+        throw new NodeError('in_share', '这个条目还有未撤销的分享链接，请先撤销再移入私密文件');
+      }
     }
 
     const nextPath = parent.path === '/' ? `/${nextName}` : `${parent.path}/${nextName}`;
@@ -160,13 +178,14 @@ export async function trashNode(pool: Pool, input: { userId: string; nodeId: str
   const client = await pool.connect();
   try {
     await client.query('begin');
-    const found = await client.query<{ path: string; trashed_at: Date | null }>(
-      `select path, trashed_at from nodes where id = $1 and user_id = $2 for update`,
+    const found = await client.query<{ path: string; trashed_at: Date | null; is_private: boolean }>(
+      `select path, trashed_at, is_private from nodes where id = $1 and user_id = $2 for update`,
       [input.nodeId, input.userId],
     );
     const node = found.rows[0];
     if (!node) throw new NodeError('not_found', '节点不存在');
     if (node.path === '/') throw new NodeError('root_protected', '根目录不能删除');
+    if (node.is_private) throw new NodeError('root_protected', '「私密文件」目录不能删除');
     if (node.trashed_at) {
       await client.query('commit');
       return;

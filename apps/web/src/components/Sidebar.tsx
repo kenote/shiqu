@@ -1,10 +1,10 @@
 import type { Me, Quota } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
-import { DownloadIcon, FolderIcon, LogoutIcon, SettingsIcon, ShareIcon, TrashIcon } from './icons.js';
+import { DownloadIcon, FolderIcon, LockIcon, LogoutIcon, SettingsIcon, ShareIcon, TrashIcon } from './icons.js';
 import Logo from './Logo.js';
 import ThemeSwitcher from './ThemeSwitcher.js';
 
-export type SidebarView = 'files' | 'trash' | 'shares' | 'downloads' | 'settings';
+export type SidebarView = 'files' | 'private' | 'trash' | 'shares' | 'downloads' | 'settings';
 
 export default function Sidebar({
   me,
@@ -42,6 +42,10 @@ export default function Sidebar({
         <button type="button" onClick={() => onView('files')} className={item(view === 'files')}>
           <FolderIcon />
           全部文件
+        </button>
+        <button type="button" onClick={() => onView('private')} className={item(view === 'private')}>
+          <LockIcon />
+          私密文件
         </button>
         <button type="button" onClick={() => onView('trash')} className={item(view === 'trash')}>
           <TrashIcon />

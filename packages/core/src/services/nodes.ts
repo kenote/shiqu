@@ -22,11 +22,12 @@ interface NodeRow {
   size: string;
   content_hash: string | null;
   mime: string | null;
+  is_private?: boolean;
   created_at: Date;
   updated_at: Date;
 }
 
-const COLUMNS = `id, parent_id, name, path, is_dir, size, content_hash, mime, created_at, updated_at`;
+const COLUMNS = `id, parent_id, name, path, is_dir, size, content_hash, mime, is_private, created_at, updated_at`;
 
 export function toNodeDto(row: NodeRow): NodeDto {
   return {
@@ -58,6 +59,7 @@ export async function listChildren(pool: Pool, userId: string, parentId: string 
        from nodes
       where user_id = $1
         and trashed_at is null
+        and not is_private
         and (($2::uuid is null and parent_id is null) or parent_id = $2::uuid)
       order by is_dir desc, lower(name) asc`,
     [userId, parentId],

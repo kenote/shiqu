@@ -72,6 +72,7 @@ export default function Files({
 }) {
   const [view, setView] = useState<SidebarView>('files');
   const [folderId, setFolderId] = useState<string | null>(null);
+  const [privateRootId, setPrivateRootId] = useState<string | null>(null);
   const [data, setData] = useState<ListResponse | null>(null);
   const [trash, setTrash] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +104,9 @@ export default function Files({
     try {
       if (view === 'files') {
         setData(await api.listNodes(folderId));
+      } else if (view === 'private') {
+        if (!folderId) return;
+        setData(await api.listNodes(folderId));
       } else {
         setTrash((await api.listTrash()).items);
       }
@@ -119,6 +123,25 @@ export default function Files({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // 第一次进「私密文件」时懒创建根目录
+  useEffect(() => {
+    if (view !== 'private' || privateRootId) return;
+    let alive = true;
+    api
+      .privateRoot()
+      .then((root) => {
+        if (!alive) return;
+        setPrivateRootId(root.id);
+        setFolderId(root.id);
+      })
+      .catch((err: unknown) => {
+        if (alive) setError(err instanceof Error ? err.message : '读取私密文件失败');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [view, privateRootId]);
 
   useEffect(() => {
     setSearch('');
@@ -245,6 +268,28 @@ export default function Files({
     }
   };
 
+  const moveIntoPrivate = async (node: NodeDto) => {
+    try {
+      const root = await api.privateRoot();
+      setPrivateRootId(root.id);
+      await api.moveNode(node.id, root.id);
+      await refresh();
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '移入私密文件失败');
+    }
+  };
+
+  const moveOutOfPrivate = async (node: NodeDto) => {
+    try {
+      await api.moveNode(node.id, null);
+      await refresh();
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '移出私密文件失败');
+    }
+  };
+
   const fileMenu = (node: NodeDto): MenuItem[] => {
     const items: MenuItem[] = [];
     if (node.isDir) items.push({ label: '打开', onSelect: () => openNode(node) });
@@ -266,7 +311,12 @@ export default function Files({
     if (!node.isDir && (node.mime === 'application/zip' || /\.zip$/i.test(node.name))) {
       items.push({ label: '解压到当前文件夹', onSelect: () => void extractArchive(node) });
     }
-    items.push({ label: '分享', onSelect: () => setModal({ kind: 'share', node }) });
+    if (view !== 'private') {
+      items.push({ label: '分享', onSelect: () => setModal({ kind: 'share', node }) });
+      items.push({ label: '移入私密文件', onSelect: () => void moveIntoPrivate(node) });
+    } else {
+      items.push({ label: '移出私密文件', onSelect: () => void moveOutOfPrivate(node) });
+    }
     items.push({ label: '重命名', onSelect: () => setModal({ kind: 'rename', node }) });
     items.push({ label: '移动到…', onSelect: () => setModal({ kind: 'move', node }) });
     items.push({ label: '移到回收站', danger: true, onSelect: () => setModal({ kind: 'delete', node }) });
@@ -287,6 +337,7 @@ export default function Files({
         onView={(next) => {
           setView(next);
           if (next === 'files') setFolderId(null);
+          if (next === 'private') setFolderId(privateRootId);
         }}
         onLogout={() => void logout()}
       />
@@ -304,6 +355,16 @@ export default function Files({
             </button>
             <button
               type="button"
+              onClick={() => {
+                setView('private');
+                setFolderId(privateRootId);
+              }}
+              className={view === 'private' ? 'text-sky-600 dark:text-sky-300' : 'text-slate-600 dark:text-slate-400'}
+            >
+              私密
+            </button>
+            <button
+              type="button"
               onClick={() => setView('trash')}
               className={view === 'trash' ? 'text-sky-600 dark:text-sky-300' : 'text-slate-600 dark:text-slate-400'}
             >
@@ -318,6 +379,10 @@ export default function Files({
         <TopBar
           ancestors={data?.ancestors ?? []}
           onNavigate={(id) => {
+            if (view === 'private') {
+              setFolderId(id ?? privateRootId);
+              return;
+            }
             setView('files');
             setFolderId(id);
           }}
@@ -327,14 +392,15 @@ export default function Files({
           onMode={setMode}
           onUpload={() => fileInputRef.current?.click()}
           onNewFolder={() => setModal({ kind: 'newFolder' })}
-          showActions={view === 'files'}
+          showActions={view === 'files' || view === 'private'}
           view={view}
+          privateRootId={privateRootId}
         />
 
         <main
           className="relative flex-1 overflow-auto"
           onDragOver={(event) => {
-            if (view !== 'files') return;
+            if (view !== 'files' && view !== 'private') return;
             event.preventDefault();
             setDragging(true);
           }}
@@ -342,7 +408,7 @@ export default function Files({
             if (event.currentTarget === event.target) setDragging(false);
           }}
           onDrop={(event) => {
-            if (view !== 'files') return;
+            if (view !== 'files' && view !== 'private') return;
             event.preventDefault();
             setDragging(false);
             enqueue(Array.from(event.dataTransfer.files));
@@ -352,7 +418,13 @@ export default function Files({
             <p className="mx-4 mt-4 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-300">{error}</p>
           )}
 
-          {view === 'files' && selected.size > 0 && (
+          {view === 'private' && (
+            <p className="mx-4 mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+              这里的文件不会被分享（有分享链接的条目要先撤销才能移入）；移出后恢复为普通文件。
+            </p>
+          )}
+
+          {(view === 'files' || view === 'private') && selected.size > 0 && (
             <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-ink-900/95 px-4 py-2 backdrop-blur">
               <span className="text-xs text-slate-700 dark:text-slate-300">已选 {selected.size} 项</span>
               <button
@@ -393,7 +465,7 @@ export default function Files({
             </div>
           )}
 
-          {view === 'files' && (
+          {(view === 'files' || view === 'private') && (
             <>
               {data && filtered.length === 0 && (
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
@@ -510,7 +582,7 @@ export default function Files({
             </div>
           )}
 
-          {dragging && view === 'files' && (
+          {dragging && (view === 'files' || view === 'private') && (
             <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-sky-400/70 bg-sky-500/10">
               <p className="flex items-center gap-2 text-sm text-sky-700 dark:text-sky-200">
                 <DownloadIcon width={18} height={18} />
