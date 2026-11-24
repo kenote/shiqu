@@ -16,7 +16,8 @@
     "typecheck": "pnpm build:libs && pnpm -r typecheck",
     "migrate": "pnpm --filter @shiqu/api exec tsx src/cli.ts migrate",
     "gc": "pnpm --filter @shiqu/api exec tsx src/cli.ts gc",
-    "doctor": "pnpm --filter @shiqu/api exec tsx src/cli.ts doctor"
+    "doctor": "pnpm --filter @shiqu/api exec tsx src/cli.ts doctor",
+    "test": "pnpm --filter @shiqu/api exec tsx --test ../../packages/core/test/cookies.test.ts"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

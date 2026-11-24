@@ -51,13 +51,24 @@ function cookieLine(cookie: JsonCookie): string | null {
   return cookie.httpOnly ? `${HTTP_ONLY_PREFIX}${line}` : line;
 }
 
+/** 出错时只回显域名（第一列）这类不敏感的前缀，别把 cookie 的值写进日志 */
+function linePreviewOf(content: string): string {
+  const head = content.split(/[\t ]+/)[0] ?? '';
+  const clean = head.replace(/[\u0000-\u001f]/g, '').trim();
+  if (!clean) return '';
+  return JSON.stringify(clean.length > 60 ? `${clean.slice(0, 60)}…` : clean);
+}
+
 /**
  * 支持两种导出：
  * 1. Netscape cookies.txt（制表符 7 列，`#HttpOnly_` 行不是注释）
  * 2. JSON 数组（Cookie-Editor / EditThisCookie 的导出），自动转成 Netscape
+ *
+ * 第 7 列（值）允许为空串 —— 比如 `.qq.com ... _qimei_q36<TAB>`。
+ * 所以这里绝不能 trimEnd，否则空值行会少一列（yt-dlp 也会报同一个错）。
  */
 export function parseCookieFile(text: string): { domains: number; normalized: string } {
-  const cleaned = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const cleaned = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const trimmedText = cleaned.trim();
 
   if (trimmedText.startsWith('[') || trimmedText.startsWith('{')) {
@@ -69,20 +80,22 @@ export function parseCookieFile(text: string): { domains: number; normalized: st
   const kept: string[] = [];
 
   for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index]!.trimEnd();
-    const trimmed = line.trimStart();
-    if (!trimmed.trim()) continue;
+    const trimmed = lines[index]!.trimStart();
+    if (!trimmed.trim()) continue; // 空行
 
     const isHttpOnly = trimmed.startsWith(HTTP_ONLY_PREFIX);
     if (trimmed.startsWith('#') && !isHttpOnly) continue; // 真注释
 
     const content = isHttpOnly ? trimmed.slice(HTTP_ONLY_PREFIX.length) : trimmed;
     const parts = content.split('\t');
-    if (parts.length < 7) {
+    // yt-dlp 的 Netscape 解析要求正好 7 列（值里带制表符也会被它拒绝），这里提前拦住
+    if (parts.length !== 7) {
       const guess = content.split(/\s+/).filter(Boolean).length >= 7 ? '（看起来是空格分隔的）' : '';
+      const preview = linePreviewOf(content);
       throw new CookieError(
         'bad_format',
-        `第 ${index + 1} 行不是 7 列${guess}。请用浏览器扩展导出 Netscape 格式（制表符分隔），或直接导出 JSON。`,
+        `第 ${index + 1} 行不是 7 列（实际 ${parts.length} 列）${guess}${preview ? `：${preview}` : ''}。` +
+          '请用浏览器扩展导出 Netscape 格式（制表符分隔），或直接导出 JSON。',
       );
     }
     domains.add(parts[0]!.replace(/^\./, '').toLowerCase());
