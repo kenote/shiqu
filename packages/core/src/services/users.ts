@@ -36,6 +36,29 @@ export async function findUserByEmail(
   };
 }
 
+/** 登录后从会话拿到 id 时用 */
+export async function findUserById(
+  pool: Pool,
+  id: string,
+): Promise<{ id: string; email: string; passwordHash: string; quotaBytes: number; usedBytes: number } | null> {
+  const { rows } = await pool.query<{
+    id: string;
+    email: string;
+    password_hash: string;
+    quota_bytes: string;
+    used_bytes: string;
+  }>('select id, email, password_hash, quota_bytes, used_bytes from users where id = $1', [id]);
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    email: row.email,
+    passwordHash: row.password_hash,
+    quotaBytes: Number(row.quota_bytes),
+    usedBytes: Number(row.used_bytes),
+  };
+}
+
 /** 建用户 + 根目录节点，同一事务 */
 export async function createUser(pool: Pool, input: NewUser): Promise<{ id: string; rootId: string }> {
   const passwordHash = await hashPassword(input.password);

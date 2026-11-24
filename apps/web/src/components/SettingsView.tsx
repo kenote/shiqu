@@ -1,3 +1,4 @@
+import { startRegistration } from '@simplewebauthn/browser';
 import { useCallback, useEffect, useState } from 'react';
 import {
   api,
@@ -5,8 +6,10 @@ import {
   type AuditItem,
   type CookieStatus,
   type Me,
+  type PasskeyItem,
   type StorageOverview,
 } from '../lib/api.js';
+import { browserSupportsWebAuthn, passkeyErrorMessage } from '../lib/passkey.js';
 import { PASSWORD_STRENGTH_LABELS, passwordProblem, passwordStrength } from '../lib/password.js';
 import { formatBytes, formatDate } from '../lib/upload.js';
 import ThemeSwitcher from './ThemeSwitcher.js';
@@ -14,6 +17,9 @@ import ThemeSwitcher from './ThemeSwitcher.js';
 const ACTION_LABELS: Record<string, string> = {
   login: '登录',
   login_failed: '登录失败',
+  passkey_login: '通行密钥登录',
+  passkey_create: '添加通行密钥',
+  passkey_delete: '删除通行密钥',
   share_create: '创建分享',
   share_revoke: '撤销分享',
   app_password_create: '创建应用密码',
@@ -120,6 +126,10 @@ function PasswordField({
 
 export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) {
   const [passwords, setPasswords] = useState<AppPassword[] | null>(null);
+  const [passkeys, setPasskeys] = useState<PasskeyItem[] | null>(null);
+  const [passkeyName, setPasskeyName] = useState('');
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyMsg, setPasskeyMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [audit, setAudit] = useState<AuditItem[] | null>(null);
   const [label, setLabel] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
@@ -148,12 +158,14 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [pwd, logs] = await Promise.all([
+    const [pwd, logs, keys] = await Promise.all([
       api.listAppPasswords().catch(() => ({ items: [] })),
       api.listAudit(50).catch(() => ({ items: [] })),
+      api.listPasskeys().catch(() => ({ items: [] })),
     ]);
     setPasswords(pwd.items);
     setAudit(logs.items);
+    setPasskeys(keys.items);
     setCookies(await api.cookieStatus().catch(() => null));
     setTools(await api.toolVersions().catch(() => null));
     const overview = await api.storageOverview().catch(() => null);
@@ -183,6 +195,42 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   };
 
   const webdavUrl = `${window.location.origin}/dav`;
+
+  const addPasskey = async () => {
+    setPasskeyBusy(true);
+    setPasskeyMsg(null);
+    try {
+      if (!browserSupportsWebAuthn()) throw new Error('当前浏览器不支持通行密钥');
+      const { challengeId, options } = await api.passkeyRegisterOptions();
+      const response = await startRegistration({ optionsJSON: options });
+      const created = await api.passkeyRegister({
+        challengeId,
+        response,
+        name: passkeyName.trim() || undefined,
+      });
+      setPasskeyName('');
+      setPasskeys((current) => [created.passkey, ...(current ?? [])]);
+      setPasskeyMsg({ ok: true, text: '已添加，下次登录可以直接用指纹 / 安全密钥' });
+    } catch (err) {
+      setPasskeyMsg({ ok: false, text: passkeyErrorMessage(err, '添加失败') });
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
+
+  const removePasskey = async (id: string) => {
+    setPasskeyBusy(true);
+    setPasskeyMsg(null);
+    try {
+      await api.deletePasskey(id);
+      setPasskeys((current) => (current ?? []).filter((item) => item.id !== id));
+      setPasskeyMsg({ ok: true, text: '已删除' });
+    } catch (err) {
+      setPasskeyMsg({ ok: false, text: passkeyErrorMessage(err, '删除失败') });
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
 
   const sendCode = async (purpose: 'password') => {
     setCodeBusy(purpose);
@@ -421,6 +469,66 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
         </form>
 
         {codeMsg && <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-500">{codeMsg}</p>}
+      </Section>
+
+      <Section
+        title="通行密钥（Passkey）"
+        hint="用指纹 / Touch ID / 安全密钥登录，不用输密码。私钥只存在你的设备上，服务器只保存公钥；换设备需要重新添加。"
+      >
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="block min-w-0 flex-1">
+            <span className="text-[11px] text-slate-500">名称（可选）</span>
+            <input
+              value={passkeyName}
+              onChange={(event) => setPasskeyName(event.target.value)}
+              placeholder="比如 MacBook / iPhone"
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => void addPasskey()}
+            disabled={passkeyBusy}
+            className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+          >
+            {passkeyBusy ? '处理中…' : '添加通行密钥'}
+          </button>
+        </div>
+
+        {passkeyMsg && (
+          <p
+            className={`mt-2 text-[11px] ${
+              passkeyMsg.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'
+            }`}
+          >
+            {passkeyMsg.text}
+          </p>
+        )}
+
+        <ul className="mt-4 divide-y divide-slate-200 dark:divide-white/10">
+          {(passkeys ?? []).map((item) => (
+            <li key={item.id} className="flex items-center justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs text-slate-800 dark:text-slate-200">{item.name}</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  添加于 {formatDate(item.createdAt)}
+                  {item.lastUsedAt ? ` · 上次使用 ${formatDate(item.lastUsedAt)}` : ' · 尚未使用'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void removePasskey(item.id)}
+                disabled={passkeyBusy}
+                className="shrink-0 rounded border border-rose-500/30 px-2.5 py-1 text-[11px] text-rose-600 hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300"
+              >
+                删除
+              </button>
+            </li>
+          ))}
+          {passkeys && passkeys.length === 0 && (
+            <li className="py-3 text-[11px] text-slate-500">还没有添加通行密钥。</li>
+          )}
+        </ul>
       </Section>
 
       <Section

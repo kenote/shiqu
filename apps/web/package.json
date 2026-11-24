@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.0.0",
     "artplayer": "^5.4.0",
     "dompurify": "^3.5.0",
     "marked": "^18.2.1",

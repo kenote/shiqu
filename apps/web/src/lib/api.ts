@@ -1,3 +1,10 @@
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
+} from '@simplewebauthn/browser';
+
 export interface NodeDto {
   id: string;
   parentId: string | null;
@@ -34,6 +41,15 @@ export interface Quota {
   quotaBytes: number;
   usedBytes: number;
   reservedBytes: number;
+}
+
+export interface PasskeyItem {
+  id: string;
+  name: string;
+  deviceType: string | null;
+  backedUp: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
 }
 
 export interface Me {
@@ -308,6 +324,39 @@ export const api = {
     request<null>(`/api/v1/app-passwords/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   listAudit: (limit = 50) => request<{ items: AuditItem[] }>(`/api/v1/audit?limit=${limit}`),
+
+  listPasskeys: () => request<{ items: PasskeyItem[] }>('/api/v1/auth/passkeys'),
+
+  passkeyRegisterOptions: () =>
+    request<{ challengeId: string; options: PublicKeyCredentialCreationOptionsJSON }>(
+      '/api/v1/auth/passkeys/options',
+      { method: 'POST' },
+    ),
+
+  passkeyRegister: (input: {
+    challengeId: string;
+    response: RegistrationResponseJSON;
+    name?: string;
+  }) =>
+    request<{ passkey: PasskeyItem }>('/api/v1/auth/passkeys', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  deletePasskey: (id: string) =>
+    request<null>(`/api/v1/auth/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  passkeyLoginOptions: (email?: string) =>
+    request<{ challengeId: string; options: PublicKeyCredentialRequestOptionsJSON }>(
+      '/api/v1/auth/login/passkey/options',
+      { method: 'POST', body: JSON.stringify({ email: email ?? '' }) },
+    ),
+
+  passkeyLogin: (challengeId: string, response: AuthenticationResponseJSON) =>
+    request<{ user: Me; expiresAt: string }>('/api/v1/auth/login/passkey', {
+      method: 'POST',
+      body: JSON.stringify({ challengeId, response }),
+    }),
 
   cookieStatus: () => request<CookieStatus>('/api/v1/cookies'),
 

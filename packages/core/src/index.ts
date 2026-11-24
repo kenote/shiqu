@@ -26,6 +26,7 @@ export {
 export {
   createUser,
   findUserByEmail,
+  findUserById,
   countUsers,
   ensureRootNode,
   setPassword,
@@ -145,6 +146,19 @@ export {
 } from './services/cookies.js';
 
 export { reconcileBlobs, type ReconcileStats } from './services/reconcile.js';
+
+export {
+  listPasskeys,
+  getPasskeyByCredentialId,
+  createPasskey,
+  deletePasskey,
+  markPasskeyUsed,
+  saveChallenge,
+  takeChallenge,
+  type PasskeyItem,
+  type PasskeyRecord,
+  type ChallengeKind,
+} from './services/passkeys.js';
 
 export {
   issueCode,

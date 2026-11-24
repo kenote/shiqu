@@ -3,20 +3,36 @@ import {
   CodeError,
   consumeCode,
   consumeCodes,
+  createPasskey,
   createSession,
+  deletePasskey,
   destroySession,
+  findUserByEmail,
+  findUserById,
+  getPasskeyByCredentialId,
   isOwner,
   issueCode,
+  listAudit,
+  listPasskeys,
+  markPasskeyUsed,
+  reservedUploadBytes,
+  saveChallenge,
   setEmail,
   setPassword,
-  writeAudit,
-  findUserByEmail,
-  listAudit,
-  reservedUploadBytes,
+  takeChallenge,
   verifyPassword,
+  writeAudit,
 } from '@shiqu/core';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { ApiError } from '../lib/http.js';
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+  type AuthenticationResponseJSON,
+  type RegistrationResponseJSON,
+} from '@simplewebauthn/server';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { ApiError, assertUuid } from '../lib/http.js';
 import { createMailer } from '../lib/mailer.js';
 import { passwordProblem } from '../lib/password-policy.js';
 import { requireUser, SESSION_COOKIE } from '../plugins/auth.js';
@@ -24,6 +40,14 @@ import type { AppContext } from '../server.js';
 
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_FAILURES = 5;
+const PASSKEY_LIMIT = 10;
+
+/** WebAuthn 的 RP ID / origin：默认按访问域名推导，反代多域名时才需要显式配置 */
+function webAuthnContext(request: FastifyRequest, ctx: AppContext): { rpID: string; origin: string } {
+  const rpID = ctx.config.webauthnRpId ?? request.hostname;
+  const origin = ctx.config.webauthnOrigin ?? `${request.protocol}://${request.headers.host ?? request.hostname}`;
+  return { rpID, origin };
+}
 
 interface FailureRecord {
   count: number;
@@ -86,6 +110,34 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     from: ctx.config.smtpFrom,
   });
 
+  /** 密码登录和通行密钥登录共用的会话落地逻辑 */
+  const startSession = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    user: { id: string; email: string; quotaBytes: number; usedBytes: number },
+  ) => {
+    const session = await createSession(ctx.pool, user.id, ctx.config.sessionTtlDays, {
+      ua: request.headers['user-agent'] ?? null,
+      ip: request.ip,
+    });
+
+    reply.setCookie(SESSION_COOKIE, session.token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      // 阶段 A 没有 TLS，Secure 由 COOKIE_SECURE 控制；上 Caddy 后置 true
+      secure: ctx.config.cookieSecure,
+      maxAge: ctx.config.sessionTtlDays * 24 * 60 * 60,
+    });
+
+    const reserved = await reservedUploadBytes(ctx.pool, user.id);
+    const owner = await isOwner(ctx.pool, user.id);
+    return {
+      user: sessionPayload(user, reserved, owner, mailer.configured),
+      expiresAt: session.expiresAt.toISOString(),
+    };
+  };
+
   app.post('/api/v1/auth/login', async (request, reply) => {
     const body = request.body as { email?: unknown; password?: unknown } | undefined;
     const email = typeof body?.email === 'string' ? body.email.trim() : '';
@@ -122,26 +174,7 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
       ua: request.headers['user-agent'] ?? null,
     });
 
-    const session = await createSession(ctx.pool, user.id, ctx.config.sessionTtlDays, {
-      ua: request.headers['user-agent'] ?? null,
-      ip: request.ip,
-    });
-
-    reply.setCookie(SESSION_COOKIE, session.token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      // 阶段 A 没有 TLS，Secure 由 COOKIE_SECURE 控制；上 Caddy 后置 true
-      secure: ctx.config.cookieSecure,
-      maxAge: ctx.config.sessionTtlDays * 24 * 60 * 60,
-    });
-
-    const reserved = await reservedUploadBytes(ctx.pool, user.id);
-    const owner = await isOwner(ctx.pool, user.id);
-    return {
-      user: sessionPayload(user, reserved, owner, mailer.configured),
-      expiresAt: session.expiresAt.toISOString(),
-    };
+    return startSession(request, reply, user);
   });
 
   app.post('/api/v1/auth/logout', async (request, reply) => {
@@ -275,6 +308,210 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     });
 
     return { ok: true, delivery: 'smtp' as const };
+  });
+
+  // ---------------- 通行密钥（Passkey / WebAuthn） ----------------
+  app.post('/api/v1/auth/passkeys/options', async (request) => {
+    const user = requireUser(request);
+    const existing = await listPasskeys(ctx.pool, user.id);
+    if (existing.length >= PASSKEY_LIMIT) {
+      throw new ApiError(400, 'too_many_passkeys', `最多添加 ${PASSKEY_LIMIT} 个通行密钥`);
+    }
+
+    const { rpID } = webAuthnContext(request, ctx);
+    const options = await generateRegistrationOptions({
+      rpName: '石渠',
+      rpID,
+      userName: user.email,
+      userDisplayName: user.email,
+      userID: new TextEncoder().encode(user.id),
+      attestationType: 'none',
+      excludeCredentials: existing.map((item) => ({
+        id: item.credentialId,
+        transports: item.transports as never,
+      })),
+      authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
+    });
+
+    const challengeId = await saveChallenge(ctx.pool, {
+      userId: user.id,
+      kind: 'registration',
+      challenge: options.challenge,
+    });
+    return { challengeId, options };
+  });
+
+  app.post('/api/v1/auth/passkeys', async (request) => {
+    const user = requireUser(request);
+    const body = request.body as
+      | { challengeId?: unknown; response?: unknown; name?: unknown }
+      | undefined;
+    const challengeId = typeof body?.challengeId === 'string' ? body.challengeId : '';
+    const response = body?.response as RegistrationResponseJSON | undefined;
+    if (!challengeId || !response || typeof response !== 'object' || typeof response.id !== 'string') {
+      throw new ApiError(400, 'bad_request', '注册响应不完整');
+    }
+
+    const challenge = await takeChallenge(ctx.pool, challengeId, 'registration');
+    if (!challenge || challenge.userId !== user.id) {
+      throw new ApiError(400, 'challenge_expired', '注册会话已过期，请重新添加');
+    }
+    if (await getPasskeyByCredentialId(ctx.pool, response.id)) {
+      throw new ApiError(409, 'passkey_exists', '这个通行密钥已经添加过了');
+    }
+
+    const { rpID, origin } = webAuthnContext(request, ctx);
+    let verification;
+    try {
+      verification = await verifyRegistrationResponse({
+        response,
+        expectedChallenge: challenge.challenge,
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        requireUserVerification: false,
+      });
+    } catch (err) {
+      request.log.warn({ err }, 'passkey registration failed');
+      throw new ApiError(400, 'passkey_failed', '通行密钥注册失败，请重试');
+    }
+    if (!verification.verified) throw new ApiError(400, 'passkey_failed', '通行密钥注册失败，请重试');
+
+    const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
+    const name =
+      typeof body?.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 40) : '通行密钥';
+    const created = await createPasskey(ctx.pool, {
+      userId: user.id,
+      credentialId: credential.id,
+      publicKey: credential.publicKey,
+      counter: credential.counter,
+      transports: (credential.transports ?? []) as string[],
+      name,
+      deviceType: credentialDeviceType,
+      backedUp: credentialBackedUp,
+    });
+    if (!created) throw new ApiError(409, 'passkey_exists', '这个通行密钥已经添加过了');
+
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'passkey_create',
+      target: name,
+      scope: 'web',
+      ip: request.ip,
+    });
+    return { passkey: created };
+  });
+
+  app.get('/api/v1/auth/passkeys', async (request) => {
+    const user = requireUser(request);
+    return { items: await listPasskeys(ctx.pool, user.id) };
+  });
+
+  app.delete('/api/v1/auth/passkeys/:id', async (request, reply) => {
+    const user = requireUser(request);
+    const { id } = request.params as { id: string };
+    if (!(await deletePasskey(ctx.pool, user.id, assertUuid(id, 'id')))) {
+      throw new ApiError(404, 'not_found', '找不到这个通行密钥');
+    }
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'passkey_delete',
+      target: id,
+      scope: 'web',
+      ip: request.ip,
+    });
+    reply.code(204);
+    return null;
+  });
+
+  // 登录不需要会话：/api/v1/auth/login/* 在 auth 插件里已经放行
+  app.post('/api/v1/auth/login/passkey/options', async (request) => {
+    const body = request.body as { email?: unknown } | undefined;
+    const email = typeof body?.email === 'string' ? body.email.trim() : '';
+    const { rpID } = webAuthnContext(request, ctx);
+
+    let allowCredentials: { id: string; transports?: never }[] | undefined;
+    let userId: string | null = null;
+    if (email) {
+      const account = await findUserByEmail(ctx.pool, email);
+      const keys = account ? await listPasskeys(ctx.pool, account.id) : [];
+      if (!account || keys.length === 0) {
+        throw new ApiError(400, 'no_passkey', '这个邮箱还没有添加通行密钥');
+      }
+      allowCredentials = keys.map((item) => ({
+        id: item.credentialId,
+        transports: item.transports as never,
+      }));
+      userId = account.id;
+    }
+
+    const options = await generateAuthenticationOptions({
+      rpID,
+      allowCredentials,
+      userVerification: 'preferred',
+    });
+    const challengeId = await saveChallenge(ctx.pool, {
+      userId,
+      kind: 'authentication',
+      challenge: options.challenge,
+    });
+    return { challengeId, options };
+  });
+
+  app.post('/api/v1/auth/login/passkey', async (request, reply) => {
+    const body = request.body as { challengeId?: unknown; response?: unknown } | undefined;
+    const challengeId = typeof body?.challengeId === 'string' ? body.challengeId : '';
+    const response = body?.response as AuthenticationResponseJSON | undefined;
+    if (!challengeId || !response || typeof response !== 'object' || typeof response.id !== 'string') {
+      throw new ApiError(400, 'bad_request', '登录响应不完整');
+    }
+
+    const challenge = await takeChallenge(ctx.pool, challengeId, 'authentication');
+    if (!challenge) throw new ApiError(400, 'challenge_expired', '登录会话已过期，请重试');
+
+    const passkey = await getPasskeyByCredentialId(ctx.pool, response.id);
+    if (!passkey) throw new ApiError(401, 'passkey_failed', '通行密钥验证失败');
+    if (challenge.userId && challenge.userId !== passkey.userId) {
+      throw new ApiError(401, 'passkey_failed', '通行密钥验证失败');
+    }
+
+    const { rpID, origin } = webAuthnContext(request, ctx);
+    let verification;
+    try {
+      verification = await verifyAuthenticationResponse({
+        response,
+        expectedChallenge: challenge.challenge,
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        credential: {
+          id: passkey.credentialId,
+          publicKey: passkey.publicKey,
+          counter: passkey.counter,
+          transports: passkey.transports as never,
+        },
+        requireUserVerification: false,
+      });
+    } catch (err) {
+      request.log.warn({ err }, 'passkey login failed');
+      throw new ApiError(401, 'passkey_failed', '通行密钥验证失败，请重试');
+    }
+    if (!verification.verified) {
+      throw new ApiError(401, 'passkey_failed', '通行密钥验证失败，请重试');
+    }
+
+    await markPasskeyUsed(ctx.pool, passkey.id, verification.authenticationInfo.newCounter);
+
+    const account = await findUserById(ctx.pool, passkey.userId);
+    if (!account) throw new ApiError(401, 'passkey_failed', '通行密钥验证失败');
+
+    void writeAudit(ctx.pool, {
+      userId: account.id,
+      action: 'passkey_login',
+      scope: 'passkey',
+      ip: request.ip,
+      ua: request.headers['user-agent'] ?? null,
+    });
+
+    return startSession(request, reply, account);
   });
 
   app.post('/api/v1/auth/password', async (request) => {

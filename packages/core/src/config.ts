@@ -56,6 +56,9 @@ export interface AppConfig {
   smtpUser?: string;
   smtpPass?: string;
   smtpFrom?: string;
+  /** Passkey/WebAuthn：不填则按请求 Host 推导（rpID=域名，origin=协议+域名） */
+  webauthnRpId?: string;
+  webauthnOrigin?: string;
   /** cookies 加密密钥（建议与 APP_SECRET 分开） */
   cookieSecret: string;
   /** 新用户默认配额（字节） */
@@ -146,6 +149,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     smtpUser: env.SMTP_USER?.trim() || undefined,
     smtpPass: env.SMTP_PASS || undefined,
     smtpFrom: env.SMTP_FROM?.trim() || undefined,
+    webauthnRpId: env.WEBAUTHN_RP_ID?.trim() || undefined,
+    webauthnOrigin: env.WEBAUTHN_ORIGIN?.trim() || undefined,
     trustProxy: env.TRUST_PROXY === 'true',
     cookieSecure: env.COOKIE_SECURE === 'true',
     cookieSecret: env.COOKIE_SECRET?.trim() || env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',
