@@ -72,10 +72,11 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   const [quotaMsg, setQuotaMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [upgrading, setUpgrading] = useState<string | null>(null);
   const [upgradeNote, setUpgradeNote] = useState<string | null>(null);
-  const [emailValue, setEmailValue] = useState(me.email);
+  const [emailValue, setEmailValue] = useState('');
   const [emailPassword, setEmailPassword] = useState('');
+  const [emailOldCode, setEmailOldCode] = useState('');
+  const [emailNewCode, setEmailNewCode] = useState('');
   const [emailBusy, setEmailBusy] = useState(false);
-  const [emailCode, setEmailCode] = useState('');
   const [pwdCode, setPwdCode] = useState('');
   const [codeBusy, setCodeBusy] = useState<'email' | 'password' | null>(null);
   const [codeMsg, setCodeMsg] = useState<string | null>(null);
@@ -125,12 +126,28 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
 
   const webdavUrl = `${window.location.origin}/dav`;
 
-  const sendCode = async (purpose: 'email' | 'password') => {
+  const sendCode = async (purpose: 'password') => {
     setCodeBusy(purpose);
     setCodeMsg(null);
     try {
       const result = await api.sendCode(purpose);
       setCodeMsg(result.hint ?? '验证码已发送到当前邮箱，10 分钟内有效');
+    } catch (err) {
+      setCodeMsg(err instanceof Error ? err.message : '发送失败');
+    } finally {
+      setCodeBusy(null);
+    }
+  };
+
+  const sendEmailCodes = async () => {
+    const target = emailValue.trim();
+    if (!target) return;
+    setCodeBusy('email');
+    setCodeMsg(null);
+    setEmailMsg(null);
+    try {
+      await api.sendEmailCodes(target);
+      setCodeMsg(`验证码已分别发到 ${me.email} 和 ${target}，各 10 分钟有效`);
     } catch (err) {
       setCodeMsg(err instanceof Error ? err.message : '发送失败');
     } finally {
@@ -145,12 +162,16 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
     try {
       const result = await api.changeEmail(
         emailValue.trim(),
-        me.isOwner ? { currentPassword: emailPassword } : { code: emailCode },
+        me.smtpConfigured
+          ? { oldCode: emailOldCode, newCode: emailNewCode }
+          : { currentPassword: emailPassword },
       );
       onMeChange({ ...me, email: result.email });
       setEmailMsg({ ok: true, text: '邮箱已更新，WebDAV 客户端需要用新邮箱作为用户名' });
+      setEmailValue('');
       setEmailPassword('');
-      setEmailCode('');
+      setEmailOldCode('');
+      setEmailNewCode('');
     } catch (err) {
       setEmailMsg({ ok: false, text: err instanceof Error ? err.message : '修改失败' });
     } finally {
@@ -191,25 +212,49 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-6">
       <Section
         title="账号与密码"
-        hint={
-          me.isOwner
-            ? `当前登录：${me.email}（系统所有者）。修改邮箱或密码需要当前密码。`
-            : `当前登录：${me.email}。修改邮箱或密码需要发送到当前邮箱的验证码。`
-        }
+        hint={`当前登录：${me.email}。${
+          me.smtpConfigured
+            ? '改邮箱不需要密码，原邮箱和新邮箱各收一个验证码；'
+            : '未配置 SMTP，改邮箱需要当前密码；'
+        }改密码${me.isOwner ? '需要当前密码' : '需要发送到当前邮箱的验证码'}。`}
       >
-        <form onSubmit={submitEmail} className="mb-5 space-y-2 border-b border-slate-200 pb-5 dark:border-white/10">
-          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+        <form onSubmit={submitEmail} className="mb-5 space-y-3 border-b border-slate-200 pb-5 dark:border-white/10">
+          <div className={me.smtpConfigured ? 'grid gap-3 sm:grid-cols-3' : 'grid gap-3 sm:grid-cols-2'}>
             <label className="block">
-              <span className="text-[11px] text-slate-500">登录邮箱</span>
+              <span className="text-[11px] text-slate-500">新登录邮箱</span>
               <input
                 type="email"
                 value={emailValue}
+                placeholder={me.email}
                 onChange={(event) => setEmailValue(event.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
               />
             </label>
 
-            {me.isOwner ? (
+            {me.smtpConfigured ? (
+              <>
+                <label className="block">
+                  <span className="text-[11px] text-slate-500">原邮箱验证码</span>
+                  <input
+                    value={emailOldCode}
+                    inputMode="numeric"
+                    maxLength={6}
+                    onChange={(event) => setEmailOldCode(event.target.value.replace(/\D/g, ''))}
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-slate-500">新邮箱验证码</span>
+                  <input
+                    value={emailNewCode}
+                    inputMode="numeric"
+                    maxLength={6}
+                    onChange={(event) => setEmailNewCode(event.target.value.replace(/\D/g, ''))}
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+                  />
+                </label>
+              </>
+            ) : (
               <label className="block">
                 <span className="text-[11px] text-slate-500">当前密码</span>
                 <input
@@ -220,37 +265,37 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
                   className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
                 />
               </label>
-            ) : (
-              <label className="block">
-                <span className="text-[11px] text-slate-500">邮箱验证码</span>
-                <div className="mt-1 flex gap-1">
-                  <input
-                    value={emailCode}
-                    inputMode="numeric"
-                    maxLength={6}
-                    onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, ''))}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void sendCode('email')}
-                    disabled={codeBusy !== null}
-                    className="shrink-0 rounded-lg border border-slate-200 px-3 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
-                  >
-                    {codeBusy === 'email' ? '发送中…' : '发送'}
-                  </button>
-                </div>
-              </label>
             )}
+          </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            {me.smtpConfigured && (
+              <button
+                type="button"
+                onClick={() => void sendEmailCodes()}
+                disabled={
+                  codeBusy !== null ||
+                  !emailValue.trim() ||
+                  emailValue.trim().toLowerCase() === me.email.toLowerCase()
+                }
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
+              >
+                {codeBusy === 'email' ? '发送中…' : '发送验证码到两个邮箱'}
+              </button>
+            )}
             <button
               type="submit"
-              disabled={emailBusy || !emailValue || (me.isOwner ? !emailPassword : emailCode.length !== 6)}
-              className="self-end rounded-lg border border-slate-200 px-4 py-2 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
+              disabled={
+                emailBusy ||
+                !emailValue.trim() ||
+                (me.smtpConfigured ? emailOldCode.length !== 6 || emailNewCode.length !== 6 : !emailPassword)
+              }
+              className="rounded-lg border border-slate-200 px-4 py-2 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
             >
               {emailBusy ? '保存中…' : '保存邮箱'}
             </button>
           </div>
+
           {emailMsg && (
             <p
               className={`text-[11px] ${

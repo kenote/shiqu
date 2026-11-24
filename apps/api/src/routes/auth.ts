@@ -2,6 +2,7 @@ import {
   changePassword,
   CodeError,
   consumeCode,
+  consumeCodes,
   createSession,
   destroySession,
   isOwner,
@@ -61,6 +62,7 @@ function sessionPayload(
   user: { id: string; email: string; quotaBytes: number; usedBytes: number },
   reserved: number,
   isOwnerAccount: boolean,
+  smtpConfigured: boolean,
 ) {
   return {
     id: user.id,
@@ -69,6 +71,7 @@ function sessionPayload(
     usedBytes: user.usedBytes,
     reservedBytes: reserved,
     isOwner: isOwnerAccount,
+    smtpConfigured,
   };
 }
 
@@ -134,7 +137,10 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
 
     const reserved = await reservedUploadBytes(ctx.pool, user.id);
     const owner = await isOwner(ctx.pool, user.id);
-    return { user: sessionPayload(user, reserved, owner), expiresAt: session.expiresAt.toISOString() };
+    return {
+      user: sessionPayload(user, reserved, owner, mailer.configured),
+      expiresAt: session.expiresAt.toISOString(),
+    };
   });
 
   app.post('/api/v1/auth/logout', async (request, reply) => {
@@ -148,11 +154,12 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
   app.patch('/api/v1/auth/email', async (request) => {
     const user = requireUser(request);
     const body = request.body as
-      | { email?: unknown; currentPassword?: unknown; code?: unknown }
+      | { email?: unknown; currentPassword?: unknown; oldCode?: unknown; newCode?: unknown }
       | undefined;
     const email = typeof body?.email === 'string' ? body.email.trim() : '';
     const currentPassword = typeof body?.currentPassword === 'string' ? body.currentPassword : '';
-    const code = typeof body?.code === 'string' ? body.code.trim() : '';
+    const oldCode = typeof body?.oldCode === 'string' ? body.oldCode.trim() : '';
+    const newCode = typeof body?.newCode === 'string' ? body.newCode.trim() : '';
 
     if (!email) throw new ApiError(400, 'bad_request', '新邮箱必填');
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -161,22 +168,34 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     if (email.toLowerCase() === user.email.toLowerCase()) {
       throw new ApiError(400, 'bad_request', '新邮箱和当前邮箱相同');
     }
+    // 先查占用，免得验证码验完了才发现邮箱被占
+    if (await findUserByEmail(ctx.pool, email)) {
+      throw new ApiError(409, 'email_taken', '这个邮箱已经被占用');
+    }
 
-    const owner = await isOwner(ctx.pool, user.id);
-    if (owner) {
-      if (!currentPassword) throw new ApiError(400, 'bad_request', '所有者账号需要当前密码');
-      const account = await findUserByEmail(ctx.pool, user.email);
-      if (!account || !(await verifyPassword(currentPassword, account.passwordHash))) {
-        throw new ApiError(401, 'bad_current_password', '当前密码不正确');
+    if (mailer.configured) {
+      // 配了 SMTP：不用密码，原邮箱 + 新邮箱各一个验证码
+      if (!oldCode || !newCode) {
+        throw new ApiError(400, 'bad_request', '需要原邮箱和新邮箱的验证码');
       }
-    } else {
-      if (!code) throw new ApiError(400, 'bad_request', '需要邮箱验证码');
+      let failed: number | null;
       try {
-        const ok = await consumeCode(ctx.pool, user.id, 'email', code);
-        if (!ok) throw new ApiError(400, 'bad_code', '验证码不正确');
+        failed = await consumeCodes(ctx.pool, user.id, [
+          { purpose: 'email_old', code: oldCode, target: user.email },
+          { purpose: 'email_new', code: newCode, target: email },
+        ]);
       } catch (err) {
         if (err instanceof CodeError) throw new ApiError(400, err.code, err.message);
         throw err;
+      }
+      if (failed === 0) throw new ApiError(400, 'bad_code', '原邮箱验证码不正确');
+      if (failed === 1) throw new ApiError(400, 'bad_code', '新邮箱验证码不正确');
+    } else {
+      // 没配 SMTP：所有账号都用当前密码
+      if (!currentPassword) throw new ApiError(400, 'bad_request', '未配置 SMTP，需要当前密码');
+      const account = await findUserByEmail(ctx.pool, user.email);
+      if (!account || !(await verifyPassword(currentPassword, account.passwordHash))) {
+        throw new ApiError(401, 'bad_current_password', '当前密码不正确');
       }
     }
 
@@ -198,6 +217,63 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     });
 
     return { email };
+  });
+
+  // 改邮箱的验证码：原邮箱一个、新邮箱一个，两个都通过才能改
+  app.post('/api/v1/auth/email/code', async (request) => {
+    const user = requireUser(request);
+    const body = request.body as { email?: unknown } | undefined;
+    const email = typeof body?.email === 'string' ? body.email.trim() : '';
+
+    if (!mailer.configured) {
+      throw new ApiError(400, 'smtp_not_configured', '未配置 SMTP，改邮箱请用当前密码');
+    }
+    if (!email) throw new ApiError(400, 'bad_request', '新邮箱必填');
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new ApiError(400, 'bad_email', '邮箱格式不正确');
+    }
+    if (email.toLowerCase() === user.email.toLowerCase()) {
+      throw new ApiError(400, 'bad_request', '新邮箱和当前邮箱相同');
+    }
+    if (await findUserByEmail(ctx.pool, email)) {
+      throw new ApiError(409, 'email_taken', '这个邮箱已经被占用');
+    }
+
+    let oldCode: string;
+    let newCode: string;
+    try {
+      oldCode = await issueCode(ctx.pool, user.id, 'email_old', user.email);
+      newCode = await issueCode(ctx.pool, user.id, 'email_new', email);
+    } catch (err) {
+      if (err instanceof CodeError) throw new ApiError(429, err.code, err.message);
+      throw err;
+    }
+
+    try {
+      await mailer.send(
+        user.email,
+        '石渠：修改登录邮箱（确认原邮箱）',
+        `你的验证码是 ${oldCode}，10 分钟内有效。\n用于确认原邮箱 ${user.email} 是你本人。\n如果不是你本人操作，请忽略这封邮件。`,
+      );
+      await mailer.send(
+        email,
+        '石渠：修改登录邮箱（确认新邮箱）',
+        `你的验证码是 ${newCode}，10 分钟内有效。\n用于确认把登录邮箱改成 ${email}。\n如果不是你本人操作，请忽略这封邮件。`,
+      );
+    } catch (err) {
+      request.log.error({ err, target: email }, 'send email change code failed');
+      throw new ApiError(502, 'mail_failed', '验证码邮件发送失败，请检查 SMTP 配置或稍后重试');
+    }
+
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'auth_code_sent',
+      target: 'email_change',
+      scope: 'smtp',
+      ip: request.ip,
+    });
+
+    return { ok: true, delivery: 'smtp' as const };
   });
 
   app.post('/api/v1/auth/password', async (request) => {
@@ -261,15 +337,15 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     const user = requireUser(request);
     const reserved = await reservedUploadBytes(ctx.pool, user.id);
     const owner = await isOwner(ctx.pool, user.id);
-    return { user: sessionPayload(user, reserved, owner) };
+    return { user: sessionPayload(user, reserved, owner, mailer.configured) };
   });
 
-  // 给非所有者账号发验证码（所有者直接用当前密码）
+  // 改密码验证码：给非所有者账号发（所有者直接用当前密码）；改邮箱走 /auth/email/code
   app.post('/api/v1/auth/code', async (request) => {
     const user = requireUser(request);
     const body = request.body as { purpose?: unknown } | undefined;
-    const purpose = body?.purpose === 'email' ? 'email' : body?.purpose === 'password' ? 'password' : null;
-    if (!purpose) throw new ApiError(400, 'bad_request', 'purpose 只能是 email 或 password');
+    const purpose = body?.purpose === 'password' ? 'password' : null;
+    if (!purpose) throw new ApiError(400, 'bad_request', 'purpose 只能是 password');
 
     if (await isOwner(ctx.pool, user.id)) {
       throw new ApiError(400, 'owner_uses_password', '所有者账号请直接用当前密码');
@@ -277,7 +353,7 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
 
     try {
       const code = await issueCode(ctx.pool, user.id, purpose);
-      const label = purpose === 'email' ? '修改登录邮箱' : '修改登录密码';
+      const label = '修改登录密码';
       const delivery = await mailer.send(
         user.email,
         `石渠：${label}验证码`,

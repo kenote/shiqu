@@ -146,4 +146,12 @@ export {
 
 export { reconcileBlobs, type ReconcileStats } from './services/reconcile.js';
 
-export { issueCode, consumeCode, isOwner, CodeError, type CodePurpose } from './services/auth-codes.js';
+export {
+  issueCode,
+  consumeCode,
+  consumeCodes,
+  isOwner,
+  CodeError,
+  type CodeCheck,
+  type CodePurpose,
+} from './services/auth-codes.js';

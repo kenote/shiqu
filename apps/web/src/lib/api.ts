@@ -43,6 +43,7 @@ export interface Me {
   usedBytes: number;
   reservedBytes: number;
   isOwner: boolean;
+  smtpConfigured: boolean;
 }
 
 export interface UploadSession {
@@ -185,10 +186,20 @@ export const api = {
 
   logout: () => request<null>('/api/v1/auth/logout', { method: 'POST' }),
 
-  changeEmail: (email: string, auth: { currentPassword?: string; code?: string }) =>
+  changeEmail: (
+    email: string,
+    auth: { currentPassword?: string; oldCode?: string; newCode?: string },
+  ) =>
     request<{ email: string }>('/api/v1/auth/email', {
       method: 'PATCH',
       body: JSON.stringify({ email, ...auth }),
+    }),
+
+  /** 改邮箱要原邮箱 + 新邮箱各一个验证码（仅配置了 SMTP 时可用） */
+  sendEmailCodes: (email: string) =>
+    request<{ ok: boolean; delivery: 'smtp' }>('/api/v1/auth/email/code', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
     }),
 
   changePassword: (newPassword: string, auth: { currentPassword?: string; code?: string }) =>
@@ -197,7 +208,8 @@ export const api = {
       body: JSON.stringify({ newPassword, ...auth }),
     }),
 
-  sendCode: (purpose: 'email' | 'password') =>
+  /** 改密码验证码（改邮箱走 sendEmailCodes） */
+  sendCode: (purpose: 'password') =>
     request<{ ok: boolean; delivery: 'smtp' | 'log'; hint?: string }>('/api/v1/auth/code', {
       method: 'POST',
       body: JSON.stringify({ purpose }),
