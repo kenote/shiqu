@@ -1,6 +1,8 @@
 import {
+  ArchiveError,
   ExtractError,
   extractZipArchive,
+  streamArchive,
   getAncestors,
   getNode,
   getRootNode,
@@ -102,6 +104,43 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
     });
 
     return { ok, failed };
+  });
+
+  app.get('/api/v1/nodes/archive', async (request, reply) => {
+    const user = requireUser(request);
+    const query = request.query as { ids?: string } | undefined;
+    const rawIds = (query?.ids ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean);
+    if (rawIds.length === 0) throw new ApiError(400, 'bad_request', 'ids 不能为空');
+    if (rawIds.length > 200) throw new ApiError(400, 'too_many', '一次最多打包 200 个条目');
+
+    const ids = [...new Set(rawIds.map((id) => assertUuid(id, 'ids')))];
+    try {
+      const result = await streamArchive(ctx.pool, ctx.storage, { userId: user.id, ids });
+      const fallback = result.filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+      reply.header('content-type', 'application/zip');
+      reply.header(
+        'content-disposition',
+        `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(result.filename)}`,
+      );
+      reply.header('cache-control', 'private, no-store');
+      void writeAudit(ctx.pool, {
+        userId: user.id,
+        action: 'archive_download',
+        target: `${result.fileCount} 个文件`,
+        scope: 'web',
+        ip: request.ip,
+      });
+      return reply.send(result.stream);
+    } catch (err) {
+      if (err instanceof ArchiveError) {
+        const status = err.code === 'not_found' ? 404 : err.code === 'too_many' ? 413 : 400;
+        throw new ApiError(status, err.code, err.message);
+      }
+      throw err;
+    }
   });
 
   app.post('/api/v1/nodes/:id/extract', async (request) => {

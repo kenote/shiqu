@@ -48,6 +48,13 @@ export { validateName, InvalidNameError } from './services/names.js';
 export { uniqueName } from './services/naming.js';
 
 export {
+  streamArchive,
+  ArchiveError,
+  type ArchiveErrorCode,
+  type ArchiveResult,
+} from './services/archive.js';
+
+export {
   extractZipArchive,
   ExtractError,
   type ExtractErrorCode,

@@ -391,6 +391,10 @@ export const api = {
   toolVersions: () =>
     request<{ aria2: string; ffmpeg: string; ytdlp: string; ytdlpPath: string }>('/api/v1/system/tools'),
 
+  /** 打包下载：直接给浏览器跳转，不需要 fetch */
+  archiveUrl: (ids: string[]) =>
+    `/api/v1/nodes/archive?ids=${ids.map((id) => encodeURIComponent(id)).join(',')}`,
+
   extractNode: (id: string, targetParentId?: string | null) =>
     request<{ folderNodeId: string; fileCount: number; totalBytes: number; skipped: number }>(
       `/api/v1/nodes/${encodeURIComponent(id)}/extract`,

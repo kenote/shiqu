@@ -252,6 +252,12 @@ export default function Files({
         },
       });
     }
+    items.push({
+      label: '打包下载（zip）',
+      onSelect: () => {
+        window.location.href = api.archiveUrl([node.id]);
+      },
+    });
     if (!node.isDir && (node.mime === 'application/zip' || /\.zip$/i.test(node.name))) {
       items.push({ label: '解压到当前文件夹', onSelect: () => void extractArchive(node) });
     }
@@ -359,6 +365,20 @@ export default function Files({
                 className="rounded border border-rose-500/30 px-2.5 py-1 text-[11px] text-rose-600 dark:text-rose-300 hover:bg-rose-500/10"
               >
                 移到回收站
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (selected.size > 200) {
+                    setError('一次最多打包 200 个条目');
+                    return;
+                  }
+                  setError(null);
+                  window.location.href = api.archiveUrl([...selected]);
+                }}
+                className="rounded border border-slate-200 px-2.5 py-1 text-[11px] text-slate-700 hover:bg-slate-900/5 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+              >
+                打包下载
               </button>
               <button
                 type="button"
