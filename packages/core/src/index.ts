@@ -141,3 +141,5 @@ export {
   CookieError,
   type CookieStatus,
 } from './services/cookies.js';
+
+export { reconcileBlobs, type ReconcileStats } from './services/reconcile.js';

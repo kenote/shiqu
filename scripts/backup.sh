@@ -25,6 +25,12 @@ else
     alpine:3 sh -c 'tar czf /backup/drive.tgz -C /data .'
 fi
 
+KEEP_DAYS="${KEEP_DAYS:-7}"
+if [ -n "$KEEP_DAYS" ] && [ "$KEEP_DAYS" -gt 0 ] 2>/dev/null; then
+  echo "[backup] 清理 ${KEEP_DAYS} 天前的备份"
+  find "$(dirname "$DEST")" -maxdepth 1 -type d -name '20*' -mtime "+$KEEP_DAYS" -exec rm -rf {} + 2>/dev/null || true
+fi
+
 echo "[backup] 完成："
 ls -lh "$DEST"
 echo

@@ -7,6 +7,7 @@ import {
   LocalStorageDriver,
   migrate,
   purgeExpiredTrash,
+  reconcileBlobs,
   sweepStaging,
 } from '@shiqu/core';
 import { loadApiConfig, paths } from './config.js';
@@ -113,12 +114,25 @@ async function main(): Promise<void> {
   }, 6 * 60 * 60 * 1000);
   trashTimer.unref();
 
+  // 6) blob 对账：每天一次，清孤儿文件、修正 ref_count
+  const reconcileTimer = setInterval(() => {
+    reconcileBlobs(pool, storage, { orphanTtlHours: 24 })
+      .then((stats) => {
+        if (stats.orphansRemoved > 0 || stats.refCountMismatch > 0 || stats.missingFiles > 0) {
+          app.log.warn(stats, 'blob 对账有异常，已处理');
+        }
+      })
+      .catch((err: unknown) => app.log.error({ err }, 'blob 对账失败'));
+  }, 24 * 60 * 60 * 1000);
+  reconcileTimer.unref();
+
   // 6) 优雅退出
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
       app.log.info({ signal }, '正在退出');
       clearInterval(gcTimer);
       clearInterval(trashTimer);
+      clearInterval(reconcileTimer);
       manager.stop();
       void app
         .close()

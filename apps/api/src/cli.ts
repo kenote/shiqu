@@ -7,6 +7,7 @@ import {
   LocalStorageDriver,
   listAppPasswords,
   migrate,
+  reconcileBlobs,
   pingDb,
   revokeAppPassword,
   setPassword,
@@ -147,6 +148,24 @@ async function main(): Promise<void> {
       return;
     }
 
+    case 'reconcile': {
+      const config = loadApiConfig();
+      const storage = new LocalStorageDriver(createPaths(config.storageRoot));
+      const dryRun = process.argv.includes('--dry-run');
+      await withPool(async (pool) => {
+        const stats = await reconcileBlobs(pool, storage, { orphanTtlHours: 24, dryRun });
+        console.log(
+          `扫描 ${stats.filesOnDisk} 个文件 / ${stats.blobsInDb} 条 blob 记录` +
+            `${dryRun ? '（dry-run）' : ''}`,
+        );
+        console.log(
+          `孤儿：删除 ${stats.orphansRemoved}，保留 ${stats.orphansKept}` +
+            ` · 缺失文件 ${stats.missingFiles} · ref_count 修正 ${stats.refCountMismatch}`,
+        );
+      });
+      return;
+    }
+
     case 'apppass': {
       const action = process.argv[3] ?? 'create';
       const email = flag('email');
@@ -210,7 +229,7 @@ async function main(): Promise<void> {
     }
 
     default: {
-      console.error(`未知子命令：${command}\n可用：serve | migrate | gc | doctor | user | apppass`);
+      console.error(`未知子命令：${command}\n可用：serve | migrate | gc | reconcile | doctor | user | apppass`);
       process.exitCode = 2;
     }
   }
