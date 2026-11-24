@@ -14,6 +14,15 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
   const [text, setText] = useState<string | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
   const [mode, setMode] = useState<'rendered' | 'source'>('rendered');
+  const [maximized, setMaximized] = useState(() => localStorage.getItem('shiq:preview:maximized') === '1');
+
+  const toggleMaximized = () => {
+    setMaximized((current) => {
+      const next = !current;
+      localStorage.setItem('shiq:preview:maximized', next ? '1' : '0');
+      return next;
+    });
+  };
 
   const isMarkdown = mime.startsWith('text/markdown') || MARKDOWN_RE.test(node.name);
   const isText = isMarkdown || mime.startsWith('text/') || mime === 'application/json';
@@ -45,9 +54,18 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
   }, [isText, url]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/40 dark:bg-black/80 p-4 backdrop-blur-sm sm:p-8" onClick={onClose}>
+    <div
+      className={`fixed inset-0 z-50 flex flex-col bg-slate-900/40 backdrop-blur-sm dark:bg-black/80 ${
+        maximized ? 'p-0' : 'p-4 sm:p-8'
+      }`}
+      onClick={onClose}
+    >
       <div
-        className="mx-auto flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-ink-900"
+        className={`mx-auto flex h-full w-full flex-col overflow-hidden bg-white dark:bg-ink-900 ${
+          maximized
+            ? 'max-w-none rounded-none'
+            : 'max-w-5xl rounded-xl border border-slate-200 dark:border-white/10'
+        }`}
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex items-center justify-between gap-4 border-b border-slate-200 dark:border-white/10 px-4 py-3">
@@ -80,6 +98,13 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
                 </button>
               </div>
             )}
+            <button
+              type="button"
+              onClick={toggleMaximized}
+              className="rounded-md border border-slate-200 px-3 py-1 text-xs text-slate-700 hover:bg-slate-900/5 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+            >
+              {maximized ? '还原' : '最大化'}
+            </button>
             <a
               href={api.contentUrl(node, true)}
               className="rounded-md border border-slate-200 dark:border-white/10 px-3 py-1 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
@@ -101,7 +126,7 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
             <img src={url} alt={node.name} className="max-h-full max-w-full object-contain" />
           )}
           {mime.startsWith('video/') && (
-            <div className="h-[70vh] w-full">
+            <div className={maximized ? 'h-full w-full' : 'h-[70vh] w-full'}>
               <VideoPlayer src={url} poster={`/api/v1/nodes/${node.id}/thumb`} className="h-full w-full" />
             </div>
           )}
