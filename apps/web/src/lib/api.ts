@@ -391,6 +391,9 @@ export const api = {
   toolVersions: () =>
     request<{ aria2: string; ffmpeg: string; ytdlp: string; ytdlpPath: string }>('/api/v1/system/tools'),
 
+  restartDownloader: () =>
+    request<{ ok: boolean }>('/api/v1/system/downloader/restart', { method: 'POST' }),
+
   upgradeTool: (tool: 'ytdlp' | 'aria2' | 'ffmpeg') =>
     request<{ ok: boolean; tool: string; before: string; after: string; restartRequired: boolean; log?: string }>(
       '/api/v1/system/tools/upgrade',

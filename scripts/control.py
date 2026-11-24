@@ -6,6 +6,7 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -122,6 +123,46 @@ def make_thumb(src, dest):
         if result.returncode == 0 and os.path.exists(dest):
             return True
     return False
+
+
+def _aria2_pids():
+    """找出容器里的 aria2c 进程（control.py 和它一样挂在 tini 下面）。"""
+    pids = []
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return pids
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        try:
+            with open(f"/proc/{entry}/cmdline", "rb") as fh:
+                argv = fh.read().split(b"\0")
+        except OSError:
+            continue
+        if argv and os.path.basename(argv[0].decode("utf-8", "ignore")).startswith("aria2c"):
+            pids.append(int(entry))
+    return pids
+
+
+def _restart_container():
+    """重启 downloader：让主进程退出，tini 结束后容器按 restart 策略重新拉起。
+
+    先 sleep 一下，保证 /restart 的 HTTP 响应已经发回给 api。
+    """
+    time.sleep(0.8)
+    pids = _aria2_pids()
+    print(f"[control] restart requested, aria2c pids={pids}", flush=True)
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    if not pids:
+        try:
+            os.kill(1, signal.SIGTERM)
+        except OSError:
+            pass
 
 
 UPGRADE_LOCK = threading.Lock()
@@ -253,6 +294,11 @@ class Handler(BaseHTTPRequestHandler):
                 })
             finally:
                 UPGRADE_LOCK.release()
+
+        if path == "/restart":
+            # 先回包，再在后台让容器退出；api 侧只关心指令是否送达
+            threading.Thread(target=_restart_container, daemon=True).start()
+            return self._send(202, {"ok": True, "restarting": True})
 
         if path == "/thumb":
             src, dest = body.get("src"), body.get("dest")

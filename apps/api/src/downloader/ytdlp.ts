@@ -80,6 +80,11 @@ export class YtdlpClient {
     );
   }
 
+  /** 重启 downloader 容器（容器内让主进程退出，靠 restart 策略拉起） */
+  restart(): Promise<{ ok: boolean }> {
+    return this.call('/restart', { method: 'POST', body: '{}' }, 5_000);
+  }
+
   async thumb(src: string, dest: string): Promise<boolean> {
     try {
       const result = await this.call<{ ok: boolean }>('/thumb', {

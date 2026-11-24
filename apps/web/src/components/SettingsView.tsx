@@ -18,6 +18,7 @@ const ACTION_LABELS: Record<string, string> = {
   login: '登录',
   login_failed: '登录失败',
   passkey_login: '通行密钥登录',
+  downloader_restart: '重启下载器',
   passkey_create: '添加通行密钥',
   passkey_delete: '删除通行密钥',
   share_create: '创建分享',
@@ -140,6 +141,8 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   const [quotaBusy, setQuotaBusy] = useState(false);
   const [quotaMsg, setQuotaMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [upgrading, setUpgrading] = useState<string | null>(null);
+  const [restarting, setRestarting] = useState(false);
+  const [restartMsg, setRestartMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [upgradeNote, setUpgradeNote] = useState<string | null>(null);
   const [emailValue, setEmailValue] = useState('');
   const [emailPassword, setEmailPassword] = useState('');
@@ -195,6 +198,23 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   };
 
   const webdavUrl = `${window.location.origin}/dav`;
+
+  const restartDownloader = async () => {
+    if (!window.confirm('重启下载器会中断正在进行的下载任务，确定继续？')) return;
+    setRestarting(true);
+    setRestartMsg(null);
+    try {
+      await api.restartDownloader();
+      setRestartMsg({ ok: true, text: '已发送重启指令，约 5–10 秒后恢复' });
+      window.setTimeout(() => {
+        void api.toolVersions().then(setTools).catch(() => {});
+      }, 9000);
+    } catch (err) {
+      setRestartMsg({ ok: false, text: err instanceof Error ? err.message : '重启失败' });
+    } finally {
+      setRestarting(false);
+    }
+  };
 
   const addPasskey = async () => {
     setPasskeyBusy(true);
@@ -858,6 +878,29 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
         )}
         {upgrading && <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-300">升级可能要几分钟，别关页面。</p>}
         {upgradeNote && <p className="mt-2 text-[11px] text-emerald-600 dark:text-emerald-300">{upgradeNote}</p>}
+
+        {me.isOwner && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-white/10">
+            <button
+              type="button"
+              onClick={() => void restartDownloader()}
+              disabled={restarting}
+              className="rounded-lg border border-amber-500/40 px-3 py-1.5 text-xs text-amber-700 hover:bg-amber-500/10 disabled:opacity-50 dark:text-amber-300"
+            >
+              {restarting ? '发送中…' : '重启下载器'}
+            </button>
+            <span className="text-[11px] text-slate-500">会中断进行中的下载；重启后约 5–10 秒恢复。</span>
+          </div>
+        )}
+        {restartMsg && (
+          <p
+            className={`mt-2 text-[11px] ${
+              restartMsg.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'
+            }`}
+          >
+            {restartMsg.text}
+          </p>
+        )}
       </Section>
 
       <Section title="审计日志" hint="最近 50 条：登录、分享、WebDAV 写操作、批量操作。">

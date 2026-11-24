@@ -1,4 +1,4 @@
-import { setQuota, writeAudit } from '@shiqu/core';
+import { isOwner, setQuota, writeAudit } from '@shiqu/core';
 import type { FastifyInstance } from 'fastify';
 import { YtdlpClient } from '../downloader/ytdlp.js';
 import { ApiError } from '../lib/http.js';
@@ -91,6 +91,27 @@ export async function registerSystemRoutes(app: FastifyInstance, ctx: AppContext
     } catch (err) {
       throw new ApiError(502, 'control_unreachable', `下载器控制面不可达：${(err as Error).message}`);
     }
+  });
+
+  app.post('/api/v1/system/downloader/restart', async (request) => {
+    const user = requireUser(request);
+    if (!(await isOwner(ctx.pool, user.id))) {
+      throw new ApiError(403, 'forbidden', '只有系统所有者可以重启下载器');
+    }
+
+    try {
+      await control.restart();
+    } catch (err) {
+      throw new ApiError(502, 'restart_failed', `重启失败：${(err as Error).message}`);
+    }
+
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'downloader_restart',
+      scope: 'downloader',
+      ip: request.ip,
+    });
+    return { ok: true };
   });
 
   app.post('/api/v1/system/tools/upgrade', async (request) => {
