@@ -1,0 +1,21 @@
+# 阶段 B：上域名 + TLS 时用这个站点块。
+# 放到 /etc/caddy/sites/shiqu.caddy，并在主 Caddyfile 里 import。
+{$SHIQ_DOMAIN} {
+	# 媒体和 WebDAV 排除压缩：被 encode 的响应没有 Content-Length / Accept-Ranges，
+	# ETag 还会被追加 "-gzip"，Range 与 If-Range 会双双失效。
+	@compress not path /api/v1/nodes/*/content* /api/v1/s/*/content* /dav/*
+	encode @compress zstd gzip
+
+	request_body {
+		max_size 100GB
+	}
+
+	reverse_proxy 127.0.0.1:8080 {
+		# SSE 必须关闭缓冲
+		flush_interval -1
+		transport http {
+			read_timeout 1h
+			write_timeout 1h
+		}
+	}
+}

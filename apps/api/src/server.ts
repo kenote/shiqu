@@ -61,7 +61,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
           }
         : {}),
     },
-    trustProxy: false,
+    trustProxy: ctx.config.trustProxy,
     // 自动生成的 HEAD 路由会重写 content-length；文件内容接口要自己控制，见 content.ts
     exposeHeadRoutes: false,
     // 只限制 JSON 之类的普通请求；分片走自定义流式解析器，不受这个值约束

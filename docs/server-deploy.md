@@ -75,11 +75,53 @@ curl -s http://127.0.0.1:8080/metrics
 `/healthz` 在 85% 告警、95% 拒绝写入；`/metrics` 里有 `shiqu_storage_free_bytes`。
 `drive` 与 `pg` 在同一块盘（`/mnt/data`，1TB），盘满会同时打死数据库与导入，建议到 85% 就处理。
 
-## 阶段 B（上公网）时再做
+## 阶段 B：上公网（TLS）
 
-- 加 Caddy 站点块，**注意 `encode` 要排除 `/api/v1/nodes/*/content` 和 `/dav/*`**，否则 Range/206 失效
-- `ufw allow 80,443`，撤掉 8080 的隧道依赖
-- 上 TLS 后再验收 Windows 资源管理器 / Finder 挂载
+前置：一个域名，A 记录指向本机（例如 `shiqu.kenote.site → 104.204.69.177`）。
+
+1) **放行端口**
+
+```bash
+ufw allow 80/tcp && ufw allow 443/tcp
+```
+
+2) **加 Caddy 站点块**
+
+仓库里的 `deploy/Caddyfile` 已用 `caddy validate` 验过。把 `{$SHIQ_DOMAIN}` 换成真实域名后追加到
+宿主的 Caddyfile（`/mnt/data/openmausbot/Caddyfile`）：
+
+```bash
+sed 's/{$SHIQ_DOMAIN}/shiqu.kenote.site/' deploy/Caddyfile >> /mnt/data/openmausbot/Caddyfile
+docker exec openmausbot-caddy-1 caddy reload --config /etc/caddy/Caddyfile
+```
+
+注意：OpenMausBot 安装器可能重写那个 Caddyfile，升级后要检查这段还在不在。
+
+3) **打开反代相关开关**
+
+在 `/mnt/data/shiqu/app/.env` 里加：
+
+```
+TRUST_PROXY=true
+COOKIE_SECURE=true
+```
+
+然后 `docker compose -f deploy/compose.server.yaml up -d api`（API 仍然只绑 127.0.0.1，由 Caddy 反代）。
+
+4) **必须回归的检查**
+
+```bash
+curl -sI https://shiqu.kenote.site/api/v1/nodes/<id>/content -b cookie.txt |   grep -iE 'HTTP/|accept-ranges|etag|content-encoding'
+# 期望：Accept-Ranges: bytes、强 ETag、没有 Content-Encoding
+```
+
+再打开视频拖到 50% 看是否秒开（206）。**`encode` 一旦没排除媒体路径，这里就会退化成 200 全量**。
+
+5) **客户端验收**
+
+- Windows 资源管理器：`https://shiqu.kenote.site/dav`，用户名 + 应用专用密码；注意 50MB 单文件上限
+- macOS Finder：`https://shiqu.kenote.site/dav`
+- rclone：`--webdav-url https://shiqu.kenote.site/dav`
 
 ## 已知限制
 

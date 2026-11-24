@@ -45,6 +45,10 @@ export interface AppConfig {
   downloadUserLimit: number;
   /** 分享提取码的 pepper */
   appSecret: string;
+  /** 反代后面才开：让 Fastify 读 X-Forwarded-For */
+  trustProxy: boolean;
+  /** 上 TLS 后 cookie 必须带 Secure */
+  cookieSecure: boolean;
   /** cookies 加密密钥（建议与 APP_SECRET 分开） */
   cookieSecret: string;
   /** 新用户默认配额（字节） */
@@ -129,6 +133,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     downloadGlobalLimit: readInt(env, 'DOWNLOAD_GLOBAL_LIMIT', 3, { min: 1, max: 20 }),
     downloadUserLimit: readInt(env, 'DOWNLOAD_USER_LIMIT', 2, { min: 1, max: 20 }),
     appSecret: env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',
+    trustProxy: env.TRUST_PROXY === 'true',
+    cookieSecure: env.COOKIE_SECURE === 'true',
     cookieSecret: env.COOKIE_SECRET?.trim() || env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',
     defaultQuotaBytes: readInt(env, 'DEFAULT_QUOTA_BYTES', 100 * 1024 ** 3, {
       min: 1024 ** 2,

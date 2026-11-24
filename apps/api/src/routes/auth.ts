@@ -106,8 +106,8 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
       httpOnly: true,
       sameSite: 'lax',
       path: '/',
-      // 阶段 A 没有 TLS，secure 只能是 false；上 TLS 后必须改成 true
-      secure: false,
+      // 阶段 A 没有 TLS，Secure 由 COOKIE_SECURE 控制；上 Caddy 后置 true
+      secure: ctx.config.cookieSecure,
       maxAge: ctx.config.sessionTtlDays * 24 * 60 * 60,
     });
 
