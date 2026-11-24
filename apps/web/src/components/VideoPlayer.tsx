@@ -22,7 +22,9 @@ export default function VideoPlayer({
     const art = new Artplayer({
       container: container.current,
       url: src,
-      poster,
+      // Artplayer 5 会校验参数类型：poster 传 undefined 会直接抛错，
+      // 分享页没有缩略图，异常会把整个 React 树卸载成白屏
+      ...(poster ? { poster } : {}),
       autoplay: false,
       volume: 0.7,
       theme: '#0ea5e9',
