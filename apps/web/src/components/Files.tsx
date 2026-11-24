@@ -21,7 +21,7 @@ import SettingsView from './SettingsView.js';
 import ShareDialog from './ShareDialog.js';
 import SharesView from './SharesView.js';
 import TopBar from './TopBar.js';
-import { DownloadIcon, FolderIcon, TrashIcon } from './icons.js';
+import { DownloadIcon, FolderIcon, MenuIcon, TrashIcon } from './icons.js';
 
 type TaskStatus = 'waiting' | 'uploading' | 'done' | 'error';
 
@@ -81,6 +81,7 @@ export default function Files({
   const [extracting, setExtracting] = useState<{ name: string } | null>(null);
   const [extractMsg, setExtractMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [trashClearOpen, setTrashClearOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [trashMsg, setTrashMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [modal, setModal] = useState<ModalState | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
@@ -217,6 +218,23 @@ export default function Files({
     onLogout();
   };
 
+  const goView = (next: SidebarView) => {
+    setView(next);
+    if (next === 'files') setFolderId(null);
+    if (next === 'private') setFolderId(privateRootId);
+    if (next === 'trash') setSelected(new Set());
+    setMobileMenuOpen(false);
+  };
+
+  const viewLabels: Record<SidebarView, string> = {
+    files: '全部文件',
+    private: '私密文件',
+    trash: '回收站',
+    shares: '分享',
+    downloads: '离线下载',
+    settings: '设置',
+  };
+
   const toggle = (id: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -334,46 +352,55 @@ export default function Files({
         me={me}
         quota={data?.quota ?? null}
         view={view}
-        onView={(next) => {
-          setView(next);
-          if (next === 'files') setFolderId(null);
-          if (next === 'private') setFolderId(privateRootId);
-        }}
+        onView={goView}
         onLogout={() => void logout()}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 items-center justify-between border-b border-slate-200 dark:border-white/10 px-4 md:hidden">
-          <span className="text-sm font-semibold text-slate-900 dark:text-white">石渠</span>
-          <div className="flex items-center gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => setView('files')}
-              className={view === 'files' ? 'text-sky-600 dark:text-sky-300' : 'text-slate-600 dark:text-slate-400'}
-            >
-              文件
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setView('private');
-                setFolderId(privateRootId);
-              }}
-              className={view === 'private' ? 'text-sky-600 dark:text-sky-300' : 'text-slate-600 dark:text-slate-400'}
-            >
-              私密
-            </button>
-            <button
-              type="button"
-              onClick={() => setView('trash')}
-              className={view === 'trash' ? 'text-sky-600 dark:text-sky-300' : 'text-slate-600 dark:text-slate-400'}
-            >
-              回收站
-            </button>
-            <button type="button" onClick={() => void logout()} className="text-slate-500">
-              退出
-            </button>
+        <div className="relative flex h-12 items-center justify-between border-b border-slate-200 dark:border-white/10 px-4 md:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">石渠</span>
+            <span className="truncate text-[11px] text-slate-500">{viewLabels[view]}</span>
           </div>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            aria-label="菜单"
+            className="rounded-md p-1.5 text-slate-600 hover:bg-slate-900/5 dark:text-slate-300 dark:hover:bg-white/10"
+          >
+            <MenuIcon width={20} height={20} />
+          </button>
+
+          {mobileMenuOpen && (
+            <>
+              <div className="fixed inset-0 z-30 md:hidden" onClick={() => setMobileMenuOpen(false)} />
+              <div className="absolute right-3 top-full z-40 mt-1 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-2xl dark:border-white/10 dark:bg-ink-900">
+                {(Object.keys(viewLabels) as SidebarView[]).map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => goView(item)}
+                    className={`flex w-full items-center justify-between px-4 py-2 text-left text-sm ${
+                      view === item
+                        ? 'bg-sky-500/10 text-sky-600 dark:text-sky-300'
+                        : 'text-slate-700 hover:bg-slate-900/5 dark:text-slate-300 dark:hover:bg-white/5'
+                    }`}
+                  >
+                    {viewLabels[item]}
+                    {view === item && <span className="text-[10px]">当前</span>}
+                  </button>
+                ))}
+                <div className="my-1 border-t border-slate-200 dark:border-white/10" />
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className="w-full px-4 py-2 text-left text-sm text-slate-500 hover:bg-slate-900/5 dark:hover:bg-white/5"
+                >
+                  退出登录
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
         <TopBar
