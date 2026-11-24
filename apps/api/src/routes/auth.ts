@@ -1,4 +1,5 @@
 import {
+  changePassword,
   createSession,
   destroySession,
   writeAudit,
@@ -120,6 +121,38 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     reply.code(204);
     return null;
+  });
+
+  app.post('/api/v1/auth/password', async (request) => {
+    const user = requireUser(request);
+    const body = request.body as { currentPassword?: unknown; newPassword?: unknown } | undefined;
+    const currentPassword = typeof body?.currentPassword === 'string' ? body.currentPassword : '';
+    const newPassword = typeof body?.newPassword === 'string' ? body.newPassword : '';
+
+    if (!currentPassword || !newPassword) {
+      throw new ApiError(400, 'bad_request', '当前密码和新密码都必填');
+    }
+    if (newPassword.length < 8) throw new ApiError(400, 'weak_password', '新密码至少 8 位');
+    if (newPassword.length > 128) throw new ApiError(400, 'bad_request', '新密码太长了');
+    if (newPassword === currentPassword) throw new ApiError(400, 'bad_request', '新密码不能和当前密码相同');
+
+    const result = await changePassword(
+      ctx.pool,
+      user.id,
+      currentPassword,
+      newPassword,
+      request.sessionToken,
+    );
+    if (result !== 'ok') throw new ApiError(401, 'bad_current_password', '当前密码不正确');
+
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'password_change',
+      scope: 'web',
+      ip: request.ip,
+    });
+
+    return { ok: true };
   });
 
   app.get('/api/v1/audit', async (request) => {

@@ -1,4 +1,4 @@
-import { hashPassword } from '../auth/password.js';
+import { hashPassword, sha256Bytes, verifyPassword } from '../auth/password.js';
 import type { Pool } from '../db.js';
 
 export interface NewUser {
@@ -87,6 +87,38 @@ export async function ensureRootNode(pool: Pool, userId: string): Promise<string
     [userId],
   );
   return again.rows[0]!.id;
+}
+
+/**
+ * 用户自助改密：先验旧密码，再更新；保留当前会话，踢掉其他设备。
+ */
+export async function changePassword(
+  pool: Pool,
+  userId: string,
+  currentPassword: string,
+  newPassword: string,
+  keepToken?: string,
+): Promise<'ok' | 'bad_current'> {
+  const { rows } = await pool.query<{ password_hash: string }>(
+    'select password_hash from users where id = $1',
+    [userId],
+  );
+  const row = rows[0];
+  if (!row) return 'bad_current';
+  if (!(await verifyPassword(currentPassword, row.password_hash))) return 'bad_current';
+
+  const hash = await hashPassword(newPassword);
+  await pool.query('update users set password_hash = $2 where id = $1', [userId, hash]);
+
+  if (keepToken) {
+    await pool.query('delete from sessions where user_id = $1 and token_sha256 <> $2', [
+      userId,
+      sha256Bytes(keepToken),
+    ]);
+  } else {
+    await pool.query('delete from sessions where user_id = $1', [userId]);
+  }
+  return 'ok';
 }
 
 export async function setPassword(pool: Pool, userId: string, password: string): Promise<void> {

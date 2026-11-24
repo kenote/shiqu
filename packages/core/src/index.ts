@@ -23,7 +23,14 @@ export {
   type CreatedSession,
 } from './auth/session.js';
 
-export { createUser, findUserByEmail, countUsers, ensureRootNode, setPassword } from './services/users.js';
+export {
+  createUser,
+  findUserByEmail,
+  countUsers,
+  ensureRootNode,
+  setPassword,
+  changePassword,
+} from './services/users.js';
 export {
   getNode,
   getNodeByPath,

@@ -61,6 +61,11 @@ export default function SettingsView({ me }: { me: Me }) {
   const [tools, setTools] = useState<{ aria2: string; ffmpeg: string; ytdlp: string } | null>(null);
   const [upgrading, setUpgrading] = useState<string | null>(null);
   const [upgradeNote, setUpgradeNote] = useState<string | null>(null);
+  const [pwdCurrent, setPwdCurrent] = useState('');
+  const [pwdNext, setPwdNext] = useState('');
+  const [pwdConfirm, setPwdConfirm] = useState('');
+  const [pwdBusy, setPwdBusy] = useState(false);
+  const [pwdMsg, setPwdMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -98,8 +103,84 @@ export default function SettingsView({ me }: { me: Me }) {
 
   const webdavUrl = `${window.location.origin}/dav`;
 
+  const submitPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setPwdMsg(null);
+    if (pwdNext.length < 8) {
+      setPwdMsg({ ok: false, text: '新密码至少 8 位' });
+      return;
+    }
+    if (pwdNext !== pwdConfirm) {
+      setPwdMsg({ ok: false, text: '两次输入的新密码不一致' });
+      return;
+    }
+    setPwdBusy(true);
+    try {
+      await api.changePassword(pwdCurrent, pwdNext);
+      setPwdMsg({ ok: true, text: '密码已更新，其他设备已强制退出登录' });
+      setPwdCurrent('');
+      setPwdNext('');
+      setPwdConfirm('');
+    } catch (err) {
+      setPwdMsg({ ok: false, text: err instanceof Error ? err.message : '修改失败' });
+    } finally {
+      setPwdBusy(false);
+    }
+  };
+
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-6">
+      <Section title="账号与密码" hint={`当前登录：${me.email}。改密后其他设备会被强制退出，当前这个会话保留。`}>
+        <form onSubmit={submitPassword} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="block">
+              <span className="text-[11px] text-slate-500 dark:text-slate-500">当前密码</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={pwdCurrent}
+                onChange={(event) => setPwdCurrent(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] text-slate-500 dark:text-slate-500">新密码（≥8 位）</span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={pwdNext}
+                onChange={(event) => setPwdNext(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] text-slate-500 dark:text-slate-500">再输一次</span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={pwdConfirm}
+                onChange={(event) => setPwdConfirm(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              />
+            </label>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="submit"
+              disabled={pwdBusy || !pwdCurrent || !pwdNext}
+              className="rounded-lg bg-sky-500 px-4 py-1.5 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+            >
+              {pwdBusy ? '保存中…' : '修改密码'}
+            </button>
+            {pwdMsg && (
+              <span className={`text-[11px] ${pwdMsg.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'}`}>
+                {pwdMsg.text}
+              </span>
+            )}
+          </div>
+        </form>
+      </Section>
+
       <Section title="外观" hint="跟随系统会随操作系统的深浅色设置自动切换。">
         <ThemeSwitcher />
       </Section>

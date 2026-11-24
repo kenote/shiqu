@@ -175,6 +175,12 @@ export const api = {
 
   logout: () => request<null>('/api/v1/auth/logout', { method: 'POST' }),
 
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ ok: boolean }>('/api/v1/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
   listNodes: (parentId?: string | null) =>
     request<ListResponse>(
       parentId ? `/api/v1/nodes?parentId=${encodeURIComponent(parentId)}` : '/api/v1/nodes',
