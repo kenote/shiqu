@@ -17,15 +17,15 @@ export default function Modal({
       onClick={onClose}
     >
       <div
-        className={`w-full ${width} overflow-hidden rounded-xl border border-white/10 bg-ink-900 shadow-2xl`}
+        className={`w-full ${width} overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-ink-900 shadow-2xl`}
         onClick={(event) => event.stopPropagation()}
       >
-        <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-          <h2 className="text-sm font-medium text-slate-200">{title}</h2>
+        <header className="flex items-center justify-between border-b border-slate-200 dark:border-white/10 px-4 py-3">
+          <h2 className="text-sm font-medium text-slate-800 dark:text-slate-200">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-2 py-1 text-xs text-slate-400 hover:bg-white/5"
+            className="rounded-md px-2 py-1 text-xs text-slate-600 dark:text-slate-400 hover:bg-slate-900/5 dark:hover:bg-white/5"
           >
             关闭
           </button>

@@ -237,7 +237,7 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
   ];
 
   return (
-    <div className="flex h-screen overflow-hidden bg-ink-950">
+    <div className="flex h-screen overflow-hidden bg-slate-50 dark:bg-ink-950">
       <Sidebar
         me={me}
         quota={data?.quota ?? null}
@@ -250,20 +250,20 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 items-center justify-between border-b border-white/10 px-4 md:hidden">
-          <span className="text-sm font-semibold text-white">石渠</span>
+        <div className="flex h-12 items-center justify-between border-b border-slate-200 dark:border-white/10 px-4 md:hidden">
+          <span className="text-sm font-semibold text-slate-900 dark:text-white">石渠</span>
           <div className="flex items-center gap-2 text-xs">
             <button
               type="button"
               onClick={() => setView('files')}
-              className={view === 'files' ? 'text-sky-300' : 'text-slate-400'}
+              className={view === 'files' ? 'text-sky-600 dark:text-sky-300' : 'text-slate-600 dark:text-slate-400'}
             >
               文件
             </button>
             <button
               type="button"
               onClick={() => setView('trash')}
-              className={view === 'trash' ? 'text-sky-300' : 'text-slate-400'}
+              className={view === 'trash' ? 'text-sky-600 dark:text-sky-300' : 'text-slate-600 dark:text-slate-400'}
             >
               回收站
             </button>
@@ -307,30 +307,30 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
           }}
         >
           {error && (
-            <p className="mx-4 mt-4 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{error}</p>
+            <p className="mx-4 mt-4 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-300">{error}</p>
           )}
 
           {view === 'files' && selected.size > 0 && (
-            <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-white/10 bg-ink-900/95 px-4 py-2 backdrop-blur">
-              <span className="text-xs text-slate-300">已选 {selected.size} 项</span>
+            <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-ink-900/95 px-4 py-2 backdrop-blur">
+              <span className="text-xs text-slate-700 dark:text-slate-300">已选 {selected.size} 项</span>
               <button
                 type="button"
                 onClick={() => setModal({ kind: 'batchMove' })}
-                className="rounded border border-white/10 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/5"
+                className="rounded border border-slate-200 dark:border-white/10 px-2.5 py-1 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
               >
                 移动到…
               </button>
               <button
                 type="button"
                 onClick={() => setModal({ kind: 'batchDelete' })}
-                className="rounded border border-rose-500/30 px-2.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/10"
+                className="rounded border border-rose-500/30 px-2.5 py-1 text-[11px] text-rose-600 dark:text-rose-300 hover:bg-rose-500/10"
               >
                 移到回收站
               </button>
               <button
                 type="button"
                 onClick={() => setSelected(new Set())}
-                className="ml-auto rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-white/5 hover:text-slate-300"
+                className="ml-auto rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-900/5 dark:hover:bg-white/5 hover:text-slate-700 dark:text-slate-300"
               >
                 取消选择
               </button>
@@ -379,7 +379,7 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center gap-3 border-b border-white/5 px-2 py-1.5 text-[11px] text-slate-500">
+                  <div className="flex items-center gap-3 border-b border-slate-200/70 dark:border-white/5 px-2 py-1.5 text-[11px] text-slate-500">
                     <span className="flex-1">名称</span>
                     <span className="hidden w-36 text-right sm:block">删除时间</span>
                     <span className="w-20 text-right">大小</span>
@@ -392,7 +392,7 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
                         event.preventDefault();
                         setMenu({ x: event.clientX, y: event.clientY, trashItem: item });
                       }}
-                      className="group flex items-center gap-3 rounded-lg px-2 py-2 text-sm text-slate-300 hover:bg-white/[0.04]"
+                      className="group flex items-center gap-3 rounded-lg px-2 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04]"
                     >
                       <span className="flex min-w-0 flex-1 items-center gap-2.5">
                         <FolderIcon
@@ -412,14 +412,14 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
                         <button
                           type="button"
                           onClick={() => setModal({ kind: 'restore', item })}
-                          className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
+                          className="rounded border border-slate-200 dark:border-white/10 px-2 py-0.5 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
                         >
                           还原
                         </button>
                         <button
                           type="button"
                           onClick={() => setModal({ kind: 'purge', item })}
-                          className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/10"
+                          className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-600 dark:text-rose-300 hover:bg-rose-500/10"
                         >
                           删除
                         </button>
@@ -433,7 +433,7 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
 
           {dragging && view === 'files' && (
             <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-sky-400/70 bg-sky-500/10">
-              <p className="flex items-center gap-2 text-sm text-sky-200">
+              <p className="flex items-center gap-2 text-sm text-sky-700 dark:text-sky-200">
                 <DownloadIcon width={18} height={18} />
                 松手即上传到当前目录
               </p>
@@ -454,24 +454,24 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
       />
 
       {tasks.length > 0 && (
-        <div className="fixed bottom-4 right-4 z-30 w-80 overflow-hidden rounded-xl border border-white/10 bg-ink-900/95 shadow-2xl backdrop-blur">
-          <div className="border-b border-white/10 px-3 py-2 text-xs text-slate-300">
+        <div className="fixed bottom-4 right-4 z-30 w-80 overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-ink-900/95 shadow-2xl backdrop-blur">
+          <div className="border-b border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
             传输列表 · {tasks.filter((task) => task.status === 'uploading').length} 进行中
           </div>
           <div className="max-h-64 overflow-auto">
             {tasks.map((task) => {
               const percent = task.size > 0 ? Math.min(100, (task.sent / task.size) * 100) : 0;
               return (
-                <div key={task.key} className="border-b border-white/5 px-3 py-2 last:border-0">
+                <div key={task.key} className="border-b border-slate-200/70 dark:border-white/5 px-3 py-2 last:border-0">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="truncate text-slate-200">{task.name}</span>
+                    <span className="truncate text-slate-800 dark:text-slate-200">{task.name}</span>
                     <span
                       className={
                         task.status === 'error'
-                          ? 'text-rose-300'
+                          ? 'text-rose-600 dark:text-rose-300'
                           : task.status === 'done'
-                            ? 'text-emerald-300'
-                            : 'text-slate-400'
+                            ? 'text-emerald-600 dark:text-emerald-300'
+                            : 'text-slate-600 dark:text-slate-400'
                       }
                     >
                       {task.status === 'error'
@@ -483,7 +483,7 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
                           : `${percent.toFixed(0)}%`}
                     </span>
                   </div>
-                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10">
                     <div
                       className={`h-full ${
                         task.status === 'error'
@@ -546,14 +546,14 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
 
       {modal?.kind === 'delete' && (
         <Modal title="移到回收站" onClose={() => setModal(null)}>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-slate-700 dark:text-slate-300">
             「{modal.node.name}」{modal.node.isDir ? '及其全部内容' : ''}将移到回收站，之后可以还原。
           </p>
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setModal(null)}
-              className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
+              className="rounded-md border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
             >
               取消
             </button>
@@ -570,12 +570,12 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
 
       {modal?.kind === 'restore' && (
         <Modal title="还原" onClose={() => setModal(null)}>
-          <p className="text-sm text-slate-300">把「{modal.item.name}」还原到原来的位置？</p>
+          <p className="text-sm text-slate-700 dark:text-slate-300">把「{modal.item.name}」还原到原来的位置？</p>
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setModal(null)}
-              className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
+              className="rounded-md border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
             >
               取消
             </button>
@@ -589,7 +589,7 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
               还原
             </button>
           </div>
-          {error && <p className="mt-2 text-xs text-rose-300">{error}</p>}
+          {error && <p className="mt-2 text-xs text-rose-600 dark:text-rose-300">{error}</p>}
         </Modal>
       )}
 
@@ -619,14 +619,14 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
 
       {modal?.kind === 'batchDelete' && (
         <Modal title="批量删除" onClose={() => setModal(null)}>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-slate-700 dark:text-slate-300">
             选中的 {selected.size} 项将移到回收站，之后可以还原。
           </p>
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setModal(null)}
-              className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
+              className="rounded-md border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
             >
               取消
             </button>
@@ -656,14 +656,14 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
 
       {modal?.kind === 'purge' && (
         <Modal title="彻底删除" onClose={() => setModal(null)}>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-slate-700 dark:text-slate-300">
             「{modal.item.name}」将被永久删除，{formatBytes(modal.item.totalSize)} 空间会被释放，无法恢复。
           </p>
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setModal(null)}
-              className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
+              className="rounded-md border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
             >
               取消
             </button>

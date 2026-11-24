@@ -44,16 +44,16 @@ export default function SharesView() {
 
   return (
     <div className="px-4 py-2">
-      <div className="flex items-center gap-3 border-b border-white/5 px-2 py-1.5 text-[11px] text-slate-500">
+      <div className="flex items-center gap-3 border-b border-slate-200/70 dark:border-white/5 px-2 py-1.5 text-[11px] text-slate-500">
         <span className="flex-1">文件</span>
         <span className="hidden w-36 text-right sm:block">有效期至</span>
         <span className="w-24 text-right">下载</span>
         <span className="w-28" />
       </div>
       {items.map((share) => (
-        <div key={share.id} className="group flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white/[0.04]">
+        <div key={share.id} className="group flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04]">
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm text-slate-200">{share.nodeName}</span>
+            <span className="block truncate text-sm text-slate-800 dark:text-slate-200">{share.nodeName}</span>
             <span className="block text-[11px] text-slate-500">
               {formatBytes(share.nodeSize)}
               {share.hasCode ? ' · 有提取码' : ''}
@@ -70,14 +70,14 @@ export default function SharesView() {
             <button
               type="button"
               onClick={() => void copy(share)}
-              className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
+              className="rounded border border-slate-200 dark:border-white/10 px-2 py-0.5 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
             >
               {copied === share.id ? '已复制' : '复制'}
             </button>
             <button
               type="button"
               onClick={() => void api.revokeShare(share.id).then(refresh)}
-              className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/10"
+              className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-600 dark:text-rose-300 hover:bg-rose-500/10"
             >
               撤销
             </button>

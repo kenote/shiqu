@@ -40,11 +40,11 @@ export default function FolderPicker({
 
   return (
     <Modal title="移动到…" onClose={onClose}>
-      <div className="mb-3 flex items-center gap-2 text-xs text-slate-400">
+      <div className="mb-3 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
         <button
           type="button"
           onClick={goRoot}
-          className="rounded-md border border-white/10 px-2 py-1 hover:bg-white/5"
+          className="rounded-md border border-slate-200 dark:border-white/10 px-2 py-1 hover:bg-slate-900/5 dark:hover:bg-white/5"
         >
           根目录
         </button>
@@ -53,7 +53,7 @@ export default function FolderPicker({
             <button
               type="button"
               onClick={goBack}
-              className="rounded-md border border-white/10 px-2 py-1 hover:bg-white/5"
+              className="rounded-md border border-slate-200 dark:border-white/10 px-2 py-1 hover:bg-slate-900/5 dark:hover:bg-white/5"
             >
               返回上层
             </button>
@@ -64,7 +64,7 @@ export default function FolderPicker({
         )}
       </div>
 
-      <div className="max-h-64 overflow-auto rounded-lg border border-white/10">
+      <div className="max-h-64 overflow-auto rounded-lg border border-slate-200 dark:border-white/10">
         {loading && <p className="px-3 py-4 text-xs text-slate-500">加载中…</p>}
         {!loading && folders.length === 0 && (
           <p className="px-3 py-4 text-xs text-slate-500">这个目录下没有子目录</p>
@@ -74,7 +74,7 @@ export default function FolderPicker({
             key={folder.id}
             type="button"
             onClick={() => setStack((prev) => [...prev, folder])}
-            className="flex w-full items-center justify-between border-b border-white/5 px-3 py-2 text-left text-sm text-slate-200 last:border-0 hover:bg-white/5"
+            className="flex w-full items-center justify-between border-b border-slate-200/70 dark:border-white/5 px-3 py-2 text-left text-sm text-slate-800 dark:text-slate-200 last:border-0 hover:bg-slate-900/5 dark:hover:bg-white/5"
           >
             <span className="truncate">{folder.name}</span>
             <span className="text-xs text-slate-500">进入 ›</span>
@@ -86,7 +86,7 @@ export default function FolderPicker({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
+          className="rounded-md border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
         >
           取消
         </button>

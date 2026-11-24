@@ -43,7 +43,7 @@ export default function ContextMenu({
     <div
       ref={ref}
       style={{ left, top }}
-      className="fixed z-50 w-44 overflow-hidden rounded-lg border border-white/10 bg-ink-800 py-1 shadow-2xl"
+      className="fixed z-50 w-44 overflow-hidden rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-ink-800 py-1 shadow-2xl"
     >
       {items.map((item) => (
         <button
@@ -56,10 +56,10 @@ export default function ContextMenu({
           }}
           className={`flex w-full items-center px-3 py-1.5 text-left text-xs transition ${
             item.disabled
-              ? 'cursor-not-allowed text-slate-600'
+              ? 'cursor-not-allowed text-slate-400 dark:text-slate-600'
               : item.danger
-                ? 'text-rose-300 hover:bg-rose-500/10'
-                : 'text-slate-300 hover:bg-white/5'
+                ? 'text-rose-600 dark:text-rose-300 hover:bg-rose-500/10'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5'
           }`}
         >
           {item.label}

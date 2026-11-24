@@ -65,19 +65,19 @@ export default function ShareDialog({ node, onClose }: { node: NodeDto; onClose:
     return (
       <Modal title="分享已创建" onClose={onClose}>
         <div className="space-y-3">
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             {node.name} · {formatBytes(node.size)}
           </p>
 
-          <div className="rounded-lg border border-white/10 bg-ink-950 p-3">
+          <div className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 p-3">
             <p className="mb-1 text-[11px] text-slate-500">链接</p>
-            <p className="break-all font-mono text-xs text-sky-300">{url}</p>
+            <p className="break-all font-mono text-xs text-sky-600 dark:text-sky-300">{url}</p>
           </div>
 
           {code.trim() && (
-            <div className="rounded-lg border border-white/10 bg-ink-950 p-3">
+            <div className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 p-3">
               <p className="mb-1 text-[11px] text-slate-500">提取码</p>
-              <p className="font-mono text-lg tracking-[0.3em] text-slate-100">{code.trim().toUpperCase()}</p>
+              <p className="font-mono text-lg tracking-[0.3em] text-slate-900 dark:text-slate-100">{code.trim().toUpperCase()}</p>
             </div>
           )}
 
@@ -85,7 +85,7 @@ export default function ShareDialog({ node, onClose }: { node: NodeDto; onClose:
             <button
               type="button"
               onClick={() => void copy(url, 'url')}
-              className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
+              className="rounded-md border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
             >
               {copied === 'url' ? '已复制' : '复制链接'}
             </button>
@@ -106,11 +106,11 @@ export default function ShareDialog({ node, onClose }: { node: NodeDto; onClose:
     <Modal title={`分享「${node.name}」`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <label className="block">
-          <span className="text-xs text-slate-400">有效期</span>
+          <span className="text-xs text-slate-600 dark:text-slate-400">有效期</span>
           <select
             value={hours}
             onChange={(event) => setHours(Number(event.target.value))}
-            className="mt-1 w-full rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500/60"
+            className="mt-1 w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-sky-500/60"
           >
             {EXPIRY_OPTIONS.map((option) => (
               <option key={option.hours} value={option.hours}>
@@ -122,19 +122,19 @@ export default function ShareDialog({ node, onClose }: { node: NodeDto; onClose:
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="text-xs text-slate-400">提取码（可空）</span>
+            <span className="text-xs text-slate-600 dark:text-slate-400">提取码（可空）</span>
             <div className="mt-1 flex gap-1">
               <input
                 value={code}
                 maxLength={16}
                 onChange={(event) => setCode(event.target.value)}
                 placeholder="留空则不需要"
-                className="w-full rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500/60"
+                className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-sky-500/60"
               />
               <button
                 type="button"
                 onClick={() => setCode(randomCode())}
-                className="shrink-0 rounded-lg border border-white/10 px-2 text-xs text-slate-300 hover:bg-white/5"
+                className="shrink-0 rounded-lg border border-slate-200 dark:border-white/10 px-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
               >
                 随机
               </button>
@@ -142,13 +142,13 @@ export default function ShareDialog({ node, onClose }: { node: NodeDto; onClose:
           </label>
 
           <label className="block">
-            <span className="text-xs text-slate-400">下载次数（可空）</span>
+            <span className="text-xs text-slate-600 dark:text-slate-400">下载次数（可空）</span>
             <input
               value={maxDownloads}
               inputMode="numeric"
               onChange={(event) => setMaxDownloads(event.target.value.replace(/\D/g, ''))}
               placeholder="不限"
-              className="mt-1 w-full rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500/60"
+              className="mt-1 w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-sky-500/60"
             />
           </label>
         </div>
@@ -157,13 +157,13 @@ export default function ShareDialog({ node, onClose }: { node: NodeDto; onClose:
           次数只统计完整下载；视频拖动、断点续传这类 Range 请求不计次。
         </p>
 
-        {error && <p className="text-xs text-rose-300">{error}</p>}
+        {error && <p className="text-xs text-rose-600 dark:text-rose-300">{error}</p>}
 
         <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
+            className="rounded-md border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
           >
             取消
           </button>

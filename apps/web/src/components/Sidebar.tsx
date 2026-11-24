@@ -1,6 +1,7 @@
 import type { Me, Quota } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
 import { CloudIcon, DownloadIcon, FolderIcon, LogoutIcon, SettingsIcon, ShareIcon, TrashIcon } from './icons.js';
+import ThemeSwitcher from './ThemeSwitcher.js';
 
 export type SidebarView = 'files' | 'trash' | 'shares' | 'downloads' | 'settings';
 
@@ -23,17 +24,17 @@ export default function Sidebar({
 
   const item = (active: boolean) =>
     `flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${
-      active ? 'bg-sky-500/15 text-sky-300' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
+      active ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-900/5 dark:hover:bg-white/5 hover:text-slate-800 dark:text-slate-200'
     }`;
 
   return (
-    <aside className="hidden w-60 shrink-0 flex-col border-r border-white/10 bg-ink-900/60 md:flex">
+    <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 dark:border-white/10 bg-white/80 dark:bg-ink-900/60 md:flex">
       <div className="flex items-center gap-2.5 px-5 py-5">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500 text-slate-950">
           <CloudIcon width={18} height={18} />
         </span>
         <div>
-          <p className="text-sm font-semibold tracking-wide text-white">石渠</p>
+          <p className="text-sm font-semibold tracking-wide text-slate-900 dark:text-white">石渠</p>
           <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-500">shiqu</p>
         </div>
       </div>
@@ -61,14 +62,17 @@ export default function Sidebar({
         </button>
       </nav>
 
-      <div className="mt-auto border-t border-white/10 p-3">
+      <div className="mt-auto border-t border-slate-200 p-3 dark:border-white/10">
+        <div className="mb-2 flex justify-center">
+          <ThemeSwitcher compact />
+        </div>
         {quota && (
           <div className="mb-3 px-2">
             <div className="mb-1.5 flex items-baseline justify-between text-[11px] text-slate-500">
               <span>已用 {formatBytes(quota.usedBytes + quota.reservedBytes)}</span>
               <span>{formatBytes(quota.quotaBytes)}</span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+            <div className="h-1.5 overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10">
               <div
                 className={`h-full rounded-full ${percent > 90 ? 'bg-rose-400' : 'bg-sky-500'}`}
                 style={{ width: `${percent}%` }}
@@ -77,15 +81,15 @@ export default function Sidebar({
           </div>
         )}
         <div className="flex items-center gap-2 rounded-lg px-2 py-2">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs text-slate-300">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900/10 dark:bg-white/10 text-xs text-slate-700 dark:text-slate-300">
             {me.email.slice(0, 1).toUpperCase()}
           </span>
-          <span className="min-w-0 flex-1 truncate text-xs text-slate-400">{me.email}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-400">{me.email}</span>
           <button
             type="button"
             onClick={onLogout}
             title="退出登录"
-            className="rounded p-1 text-slate-500 hover:bg-white/5 hover:text-slate-300"
+            className="rounded p-1 text-slate-500 hover:bg-slate-900/5 dark:hover:bg-white/5 hover:text-slate-700 dark:text-slate-300"
           >
             <LogoutIcon width={16} height={16} />
           </button>

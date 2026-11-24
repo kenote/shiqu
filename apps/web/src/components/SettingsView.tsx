@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type AppPassword, type AuditItem, type CookieStatus, type Me } from '../lib/api.js';
 import { formatDate } from '../lib/upload.js';
+import ThemeSwitcher from './ThemeSwitcher.js';
 
 const ACTION_LABELS: Record<string, string> = {
   login: '登录',
@@ -21,8 +22,8 @@ const ACTION_LABELS: Record<string, string> = {
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-white/10 bg-ink-900/50 p-5">
-      <h2 className="text-sm font-medium text-slate-200">{title}</h2>
+    <section className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-ink-900/50 p-5">
+      <h2 className="text-sm font-medium text-slate-800 dark:text-slate-200">{title}</h2>
       {hint && <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{hint}</p>}
       <div className="mt-4">{children}</div>
     </section>
@@ -32,9 +33,9 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 function CopyRow({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-ink-950 px-3 py-2">
+    <div className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 px-3 py-2">
       <span className="w-16 shrink-0 text-[11px] text-slate-500">{label}</span>
-      <code className="min-w-0 flex-1 truncate font-mono text-xs text-slate-200">{value}</code>
+      <code className="min-w-0 flex-1 truncate font-mono text-xs text-slate-800 dark:text-slate-200">{value}</code>
       <button
         type="button"
         onClick={() => {
@@ -43,7 +44,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
             window.setTimeout(() => setCopied(false), 1500);
           });
         }}
-        className="shrink-0 rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
+        className="shrink-0 rounded border border-slate-200 dark:border-white/10 px-2 py-0.5 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
       >
         {copied ? '已复制' : '复制'}
       </button>
@@ -99,6 +100,10 @@ export default function SettingsView({ me }: { me: Me }) {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-6">
+      <Section title="外观" hint="跟随系统会随操作系统的深浅色设置自动切换。">
+        <ThemeSwitcher />
+      </Section>
+
       <Section
         title="WebDAV 连接"
         hint="用「应用专用密码」连接，不要用登录密码 —— WebDAV 客户端会把密码明文存在本地。"
@@ -119,7 +124,7 @@ export default function SettingsView({ me }: { me: Me }) {
         hint="需要登录的视频站（B站会员、YouTube 私有视频等）可以用 cookies.txt。文件用 AES-256-GCM 加密存库，任务结束即删除临时明文。"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <label className="cursor-pointer rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/5">
+          <label className="cursor-pointer rounded-lg border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs text-slate-800 dark:text-slate-200 hover:bg-slate-900/5 dark:hover:bg-white/5">
             选择 cookies.txt
             <input
               type="file"
@@ -154,7 +159,7 @@ export default function SettingsView({ me }: { me: Me }) {
                   })
                   .catch((err: Error) => setError(err.message))
               }
-              className="rounded border border-rose-500/30 px-2.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/10"
+              className="rounded border border-rose-500/30 px-2.5 py-1 text-[11px] text-rose-600 dark:text-rose-300 hover:bg-rose-500/10"
             >
               删除 cookies
             </button>
@@ -173,13 +178,13 @@ export default function SettingsView({ me }: { me: Me }) {
       <Section title="应用专用密码" hint="每个客户端一个，泄露了单独吊销即可。密码只显示一次。">
         {secret && (
           <div className="mb-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
-            <p className="text-[11px] text-emerald-200">新密码（只显示这一次）：</p>
+            <p className="text-[11px] text-emerald-700 dark:text-emerald-200">新密码（只显示这一次）：</p>
             <div className="mt-1 flex items-center gap-2">
               <code className="flex-1 break-all font-mono text-sm text-emerald-100">{secret}</code>
               <button
                 type="button"
                 onClick={() => void navigator.clipboard.writeText(secret)}
-                className="shrink-0 rounded border border-emerald-500/40 px-2 py-0.5 text-[11px] text-emerald-200 hover:bg-emerald-500/10"
+                className="shrink-0 rounded border border-emerald-500/40 px-2 py-0.5 text-[11px] text-emerald-700 dark:text-emerald-200 hover:bg-emerald-500/10"
               >
                 复制
               </button>
@@ -187,7 +192,7 @@ export default function SettingsView({ me }: { me: Me }) {
             <button
               type="button"
               onClick={() => setSecret(null)}
-              className="mt-2 text-[11px] text-emerald-300/70 hover:text-emerald-200"
+              className="mt-2 text-[11px] text-emerald-600 dark:text-emerald-300/70 hover:text-emerald-700 dark:text-emerald-200"
             >
               我已保存，隐藏
             </button>
@@ -199,7 +204,7 @@ export default function SettingsView({ me }: { me: Me }) {
             value={label}
             onChange={(event) => setLabel(event.target.value)}
             placeholder="用途，比如 rclone / MacBook"
-            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-600 focus:border-sky-500/60"
+            className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none placeholder:text-slate-400 dark:text-slate-600 focus:border-sky-500/60"
           />
           <button
             type="submit"
@@ -209,15 +214,15 @@ export default function SettingsView({ me }: { me: Me }) {
             {busy ? '生成中…' : '生成'}
           </button>
         </form>
-        {error && <p className="mt-2 text-xs text-rose-300">{error}</p>}
+        {error && <p className="mt-2 text-xs text-rose-600 dark:text-rose-300">{error}</p>}
 
-        <div className="mt-3 divide-y divide-white/5">
+        <div className="mt-3 divide-y divide-slate-200/70 dark:divide-white/5">
           {passwords === null && <p className="py-3 text-xs text-slate-500">加载中…</p>}
           {passwords?.length === 0 && <p className="py-3 text-xs text-slate-500">还没有应用密码</p>}
           {passwords?.map((item) => (
             <div key={item.id} className="flex items-center gap-3 py-2">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm text-slate-200">{item.label}</p>
+                <p className="truncate text-sm text-slate-800 dark:text-slate-200">{item.label}</p>
                 <p className="text-[11px] text-slate-500">
                   创建 {formatDate(item.createdAt)}
                   {item.lastUsedAt ? ` · 最近使用 ${formatDate(item.lastUsedAt)}` : ' · 从未使用'}
@@ -228,7 +233,7 @@ export default function SettingsView({ me }: { me: Me }) {
                 onClick={() =>
                   void api.revokeAppPassword(item.id).then(refresh).catch((err: Error) => setError(err.message))
                 }
-                className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/10"
+                className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-600 dark:text-rose-300 hover:bg-rose-500/10"
               >
                 吊销
               </button>
@@ -243,7 +248,7 @@ export default function SettingsView({ me }: { me: Me }) {
       >
         {tools === null && <p className="text-xs text-slate-500">读取中…</p>}
         {tools && (
-          <div className="divide-y divide-white/5">
+          <div className="divide-y divide-slate-200/70 dark:divide-white/5">
             {(
               [
                 ['ytdlp', 'yt-dlp', tools.ytdlp],
@@ -252,7 +257,7 @@ export default function SettingsView({ me }: { me: Me }) {
               ] as const
             ).map(([key, name, version]) => (
               <div key={key} className="flex items-center gap-3 py-2">
-                <span className="w-20 shrink-0 text-sm text-slate-200">{name}</span>
+                <span className="w-20 shrink-0 text-sm text-slate-800 dark:text-slate-200">{name}</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-500">{version}</span>
                 <button
                   type="button"
@@ -272,7 +277,7 @@ export default function SettingsView({ me }: { me: Me }) {
                       .catch((err: Error) => setUpgradeNote(`升级失败：${err.message}`))
                       .finally(() => setUpgrading(null));
                   }}
-                  className="shrink-0 rounded border border-white/10 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/5 disabled:opacity-50"
+                  className="shrink-0 rounded border border-slate-200 dark:border-white/10 px-2.5 py-1 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5 disabled:opacity-50"
                 >
                   {upgrading === key ? '升级中…' : '升级'}
                 </button>
@@ -280,8 +285,8 @@ export default function SettingsView({ me }: { me: Me }) {
             ))}
           </div>
         )}
-        {upgrading && <p className="mt-2 text-[11px] text-amber-300">升级可能要几分钟，别关页面。</p>}
-        {upgradeNote && <p className="mt-2 text-[11px] text-emerald-300">{upgradeNote}</p>}
+        {upgrading && <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-300">升级可能要几分钟，别关页面。</p>}
+        {upgradeNote && <p className="mt-2 text-[11px] text-emerald-600 dark:text-emerald-300">{upgradeNote}</p>}
       </Section>
 
       <Section title="审计日志" hint="最近 50 条：登录、分享、WebDAV 写操作、批量操作。">
@@ -289,11 +294,11 @@ export default function SettingsView({ me }: { me: Me }) {
         {audit?.length === 0 && <p className="text-xs text-slate-500">还没有记录</p>}
         <div className="max-h-80 overflow-auto">
           {audit?.map((item) => (
-            <div key={item.id} className="flex items-center gap-3 border-b border-white/5 py-1.5 text-[11px] last:border-0">
+            <div key={item.id} className="flex items-center gap-3 border-b border-slate-200/70 dark:border-white/5 py-1.5 text-[11px] last:border-0">
               <span className="w-32 shrink-0 font-mono text-slate-500">{formatDate(item.at)}</span>
-              <span className="w-24 shrink-0 text-slate-300">{ACTION_LABELS[item.action] ?? item.action}</span>
+              <span className="w-24 shrink-0 text-slate-700 dark:text-slate-300">{ACTION_LABELS[item.action] ?? item.action}</span>
               <span className="min-w-0 flex-1 truncate text-slate-500">{item.target ?? ''}</span>
-              <span className="w-16 shrink-0 text-right text-slate-600">{item.scope ?? ''}</span>
+              <span className="w-16 shrink-0 text-right text-slate-400 dark:text-slate-600">{item.scope ?? ''}</span>
             </div>
           ))}
         </div>

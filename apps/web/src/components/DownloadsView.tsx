@@ -14,12 +14,12 @@ const STATUS_TEXT: Record<DownloadTask['status'], string> = {
 };
 
 const STATUS_CLASS: Record<DownloadTask['status'], string> = {
-  queued: 'text-slate-400',
-  running: 'text-sky-300',
-  paused: 'text-amber-300',
-  importing: 'text-violet-300',
-  done: 'text-emerald-300',
-  failed: 'text-rose-300',
+  queued: 'text-slate-600 dark:text-slate-400',
+  running: 'text-sky-600 dark:text-sky-300',
+  paused: 'text-amber-600 dark:text-amber-300',
+  importing: 'text-violet-600 dark:text-violet-300',
+  done: 'text-emerald-600 dark:text-emerald-300',
+  failed: 'text-rose-600 dark:text-rose-300',
   canceled: 'text-slate-500',
 };
 
@@ -131,13 +131,13 @@ export default function DownloadsView() {
 
   return (
     <div className="flex h-full flex-col">
-      <form onSubmit={submit} className="border-b border-white/10 px-6 py-4">
+      <form onSubmit={submit} className="border-b border-slate-200 dark:border-white/10 px-6 py-4">
         <div className="flex flex-col gap-2 sm:flex-row">
           {isVideoSite(source) && (
             <select
               value={quality}
               onChange={(event) => setQuality(event.target.value)}
-              className="shrink-0 rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500/60"
+              className="shrink-0 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-sky-500/60"
             >
               {QUALITY_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -150,7 +150,7 @@ export default function DownloadsView() {
             value={source}
             onChange={(event) => setSource(event.target.value)}
             placeholder="磁力链接 / http(s) 直链 / 视频站链接"
-            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-600 focus:border-sky-500/60"
+            className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none placeholder:text-slate-400 dark:text-slate-600 focus:border-sky-500/60"
           />
           <button
             type="submit"
@@ -163,15 +163,15 @@ export default function DownloadsView() {
         <p className="mt-2 text-[11px] text-slate-500">
           磁力 / BT / 直链走 aria2，视频站走 yt-dlp（ffmpeg 合流）。下完自动导入到「全部文件」，不做种。
         </p>
-        {error && <p className="mt-2 text-xs text-rose-300">{error}</p>}
+        {error && <p className="mt-2 text-xs text-rose-600 dark:text-rose-300">{error}</p>}
       </form>
 
-      <div className="flex items-center gap-1 border-b border-white/10 px-6 py-2 text-xs">
+      <div className="flex items-center gap-1 border-b border-slate-200 dark:border-white/10 px-6 py-2 text-xs">
         <button
           type="button"
           onClick={() => setFilter('active')}
           className={`rounded-md px-3 py-1 transition ${
-            filter === 'active' ? 'bg-white/10 text-slate-100' : 'text-slate-400 hover:text-slate-200'
+            filter === 'active' ? 'bg-slate-900/10 dark:bg-white/10 text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-slate-200'
           }`}
         >
           进行中
@@ -181,7 +181,7 @@ export default function DownloadsView() {
           type="button"
           onClick={() => setFilter('done')}
           className={`rounded-md px-3 py-1 transition ${
-            filter === 'done' ? 'bg-white/10 text-slate-100' : 'text-slate-400 hover:text-slate-200'
+            filter === 'done' ? 'bg-slate-900/10 dark:bg-white/10 text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-slate-200'
           }`}
         >
           已完成
@@ -204,10 +204,10 @@ export default function DownloadsView() {
         {visible.map((task) => {
           const percent = Math.min(100, Math.round(task.progress * 100));
           return (
-            <div key={task.id} className="mb-2 rounded-xl border border-white/10 bg-ink-900/50 px-4 py-3">
+            <div key={task.id} className="mb-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-ink-900/50 px-4 py-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-slate-200">
+                  <p className="truncate text-sm text-slate-800 dark:text-slate-200">
                     {task.source.startsWith('magnet:') ? '磁力任务' : task.source}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
@@ -235,7 +235,7 @@ export default function DownloadsView() {
                         <button
                           type="button"
                           onClick={() => void act(() => api.resumeDownload(task.id))}
-                          className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
+                          className="rounded border border-slate-200 dark:border-white/10 px-2 py-0.5 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
                         >
                           继续
                         </button>
@@ -244,7 +244,7 @@ export default function DownloadsView() {
                         <button
                           type="button"
                           onClick={() => void act(() => api.pauseDownload(task.id))}
-                          className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/5"
+                          className="rounded border border-slate-200 dark:border-white/10 px-2 py-0.5 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
                         >
                           暂停
                         </button>
@@ -252,7 +252,7 @@ export default function DownloadsView() {
                       <button
                         type="button"
                         onClick={() => void act(() => api.cancelDownload(task.id))}
-                        className="rounded border border-amber-500/30 px-2 py-0.5 text-[11px] text-amber-300 hover:bg-amber-500/10"
+                        className="rounded border border-amber-500/30 px-2 py-0.5 text-[11px] text-amber-600 dark:text-amber-300 hover:bg-amber-500/10"
                       >
                         取消
                       </button>
@@ -262,7 +262,7 @@ export default function DownloadsView() {
                     <button
                       type="button"
                       onClick={() => void act(() => api.deleteDownload(task.id))}
-                      className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/10"
+                      className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-600 dark:text-rose-300 hover:bg-rose-500/10"
                     >
                       删除
                     </button>
@@ -270,7 +270,7 @@ export default function DownloadsView() {
                 </div>
               </div>
 
-              <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
+              <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10">
                 <div
                   className={`h-full ${
                     task.status === 'failed'

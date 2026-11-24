@@ -23,7 +23,7 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-ink-950 px-4">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-50 dark:bg-ink-950 px-4">
       <div className="pointer-events-none absolute -top-40 left-1/2 h-96 w-[36rem] -translate-x-1/2 rounded-full bg-sky-500/10 blur-3xl" />
       <div className="pointer-events-none absolute bottom-0 right-0 h-72 w-72 rounded-full bg-indigo-500/10 blur-3xl" />
 
@@ -33,7 +33,7 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
             <CloudIcon width={24} height={24} />
           </span>
           <div className="text-center">
-            <h1 className="text-2xl font-semibold tracking-tight text-white">石渠</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">石渠</h1>
             <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.35em] text-slate-500">
               shiqu
             </p>
@@ -42,34 +42,34 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
 
         <form
           onSubmit={submit}
-          className="space-y-4 rounded-2xl border border-white/10 bg-ink-900/80 p-6 backdrop-blur"
+          className="space-y-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/90 dark:bg-ink-900/80 p-6 backdrop-blur"
         >
           <label className="block">
-            <span className="text-xs text-slate-400">邮箱</span>
+            <span className="text-xs text-slate-600 dark:text-slate-400">邮箱</span>
             <input
               type="email"
               required
               autoComplete="username"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-white/10 bg-ink-950 px-3 py-2.5 text-sm text-slate-100 outline-none transition focus:border-sky-500/60"
+              className="mt-1.5 w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:border-sky-500/60"
             />
           </label>
 
           <label className="block">
-            <span className="text-xs text-slate-400">密码</span>
+            <span className="text-xs text-slate-600 dark:text-slate-400">密码</span>
             <input
               type="password"
               required
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-white/10 bg-ink-950 px-3 py-2.5 text-sm text-slate-100 outline-none transition focus:border-sky-500/60"
+              className="mt-1.5 w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:border-sky-500/60"
             />
           </label>
 
           {error && (
-            <p className="rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-300 ring-1 ring-inset ring-rose-500/30">
+            <p className="rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-300 ring-1 ring-inset ring-rose-500/30">
               {error}
             </p>
           )}
@@ -83,7 +83,7 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
           </button>
         </form>
 
-        <p className="mt-6 text-center text-[11px] leading-relaxed text-slate-600">
+        <p className="mt-6 text-center text-[11px] leading-relaxed text-slate-400 dark:text-slate-600">
           阶段 A 无 TLS，密码明文过内网 · 仅限可信网络
         </p>
       </div>

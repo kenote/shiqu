@@ -6,10 +6,10 @@ function NodeIcon({ node, size = 18 }: { node: NodeDto; size?: number }) {
   const props = { width: size, height: size };
   if (node.isDir) return <FolderIcon {...props} className="text-sky-400" />;
   const mime = node.mime ?? '';
-  if (mime.startsWith('image/')) return <ImageIcon {...props} className="text-violet-400" />;
+  if (mime.startsWith('image/')) return <ImageIcon {...props} className="text-violet-600 dark:text-violet-400" />;
   if (mime.startsWith('video/')) return <VideoIcon {...props} className="text-amber-400" />;
   if (mime.startsWith('audio/')) return <VideoIcon {...props} className="text-emerald-400" />;
-  return <FileIcon {...props} className="text-slate-400" />;
+  return <FileIcon {...props} className="text-slate-600 dark:text-slate-400" />;
 }
 
 function Thumb({ node }: { node: NodeDto }) {
@@ -69,7 +69,7 @@ export default function FileBrowser({
             className={`group relative flex cursor-default flex-col items-center gap-2 rounded-xl border p-4 text-center transition ${
               selected.has(node.id)
                 ? 'border-sky-500/50 bg-sky-500/10'
-                : 'border-white/5 bg-ink-900/40 hover:border-white/10 hover:bg-white/[0.04]'
+                : 'border-slate-200/70 dark:border-white/5 bg-white/70 dark:bg-ink-900/40 hover:border-slate-200 dark:border-white/10 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04]'
             }`}
           >
             <input
@@ -81,10 +81,10 @@ export default function FileBrowser({
                 selected.has(node.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
               }`}
             />
-            <span className="relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg bg-white/5">
+            <span className="relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg bg-slate-900/5 dark:bg-white/5">
               <Thumb node={node} />
             </span>
-            <span className="line-clamp-2 w-full break-all text-xs text-slate-200">{node.name}</span>
+            <span className="line-clamp-2 w-full break-all text-xs text-slate-800 dark:text-slate-200">{node.name}</span>
             <span className="text-[10px] text-slate-500">
               {node.isDir ? '文件夹' : formatBytes(node.size)}
             </span>
@@ -96,7 +96,7 @@ export default function FileBrowser({
 
   return (
     <div className="px-4 py-2">
-      <div className="flex items-center gap-3 border-b border-white/5 px-2 py-1.5 text-[11px] text-slate-500">
+      <div className="flex items-center gap-3 border-b border-slate-200/70 dark:border-white/5 px-2 py-1.5 text-[11px] text-slate-500">
         <input
           type="checkbox"
           checked={allSelected}
@@ -120,7 +120,7 @@ export default function FileBrowser({
             onMenu(node, event.clientX, event.clientY);
           }}
           className={`group flex cursor-default items-center gap-3 rounded-lg px-2 py-2 text-sm transition ${
-            selected.has(node.id) ? 'bg-sky-500/10 text-sky-100' : 'text-slate-300 hover:bg-white/[0.04]'
+            selected.has(node.id) ? 'bg-sky-500/10 text-sky-100' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04]'
           }`}
         >
           <input
@@ -148,7 +148,7 @@ export default function FileBrowser({
               const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
               onMenu(node, rect.left, rect.bottom + 4);
             }}
-            className="rounded p-1 text-slate-500 opacity-0 transition hover:bg-white/10 hover:text-slate-200 group-hover:opacity-100"
+            className="rounded p-1 text-slate-500 opacity-0 transition hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-slate-800 dark:text-slate-200 group-hover:opacity-100"
           >
             <MoreIcon width={15} height={15} />
           </button>

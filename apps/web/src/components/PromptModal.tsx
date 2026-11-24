@@ -41,21 +41,21 @@ export default function PromptModal({
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
         <label className="block">
-          <span className="text-xs text-slate-400">{label}</span>
+          <span className="text-xs text-slate-600 dark:text-slate-400">{label}</span>
           <input
             autoFocus
             value={value}
             placeholder={placeholder}
             onChange={(event) => setValue(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500/60"
+            className="mt-1 w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-sky-500/60"
           />
         </label>
-        {error && <p className="text-xs text-rose-300">{error}</p>}
+        {error && <p className="text-xs text-rose-600 dark:text-rose-300">{error}</p>}
         <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
+            className="rounded-md border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5"
           >
             取消
           </button>
