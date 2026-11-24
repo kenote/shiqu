@@ -21,34 +21,39 @@ function keyOf(secret: string): Buffer {
   return createHash('sha256').update(`${secret}:cookies`).digest();
 }
 
-/** Netscape cookies.txt：制表符分隔，每行 7 列 */
+const HTTP_ONLY_PREFIX = '#HttpOnly_';
+
+/**
+ * Netscape cookies.txt：制表符分隔，每行 7 列。
+ *
+ * 注意 `#HttpOnly_.youtube.com<TAB>...` 这种行：它以 `#` 开头但不是注释，
+ * 是 Netscape 格式标记 HttpOnly 的方式。YouTube 的 SID/HSID/SAPISID 都是 HttpOnly，
+ * 如果当成注释丢掉，上传的 cookies 看着"成功"但登录态实际是空的。
+ */
 export function parseCookieFile(text: string): { domains: number; normalized: string } {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   const domains = new Set<string>();
-  let kept = 0;
+  const keptLines: string[] = [];
 
   for (const line of lines) {
     const trimmed = line.trimEnd();
-    if (!trimmed) continue;
-    if (trimmed.startsWith('#')) {
-      // 保留 Netscape 头注释
-      if (trimmed.toLowerCase().includes('netscape')) continue;
-      continue;
+    if (!trimmed.trim()) continue;
+
+    const isHttpOnly = trimmed.startsWith(HTTP_ONLY_PREFIX);
+    if (trimmed.startsWith('#') && !isHttpOnly) continue; // 真注释
+
+    const content = isHttpOnly ? trimmed.slice(HTTP_ONLY_PREFIX.length) : trimmed;
+    const parts = content.split('\t');
+    if (parts.length < 7) {
+      throw new CookieError('bad_format', '不是 Netscape cookies 格式（需要制表符分隔的 7 列）');
     }
-    const parts = trimmed.split('\t');
-    if (parts.length < 7) throw new CookieError('bad_format', '不是 Netscape cookies 格式（需要制表符分隔的 7 列）');
-    domains.add(parts[0]!.toLowerCase());
-    kept += 1;
+    domains.add(parts[0]!.replace(/^\./, '').toLowerCase());
+    keptLines.push(trimmed);
   }
 
-  if (kept === 0) throw new CookieError('bad_format', '文件里没有有效的 cookie 行');
+  if (keptLines.length === 0) throw new CookieError('bad_format', '文件里没有有效的 cookie 行');
 
-  const normalized = [
-    '# Netscape HTTP Cookie File',
-    ...[...lines].filter((line) => line.trim() && !line.trim().startsWith('#')),
-    '',
-  ].join('\n');
-
+  const normalized = ['# Netscape HTTP Cookie File', ...keptLines, ''].join('\n');
   return { domains: domains.size, normalized };
 }
 

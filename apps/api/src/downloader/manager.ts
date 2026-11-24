@@ -39,6 +39,26 @@ function deriveName(source: string): string | null {
  * 下载管理器：2 秒一轮。aria2 的任务查 RPC，yt-dlp 的任务查控制面；
  * 完成的任务自动导入成节点，失败/取消的清理 staging。
  */
+/**
+ * yt-dlp 的报错对普通用户不友好，这里补一句能执行的建议。
+ */
+export function explainDownloadError(raw: string): string {
+  const text = raw.toLowerCase();
+  if (text.includes('confirm you') && text.includes('not a bot')) {
+    return `${raw}\n提示：YouTube 要求登录态。去「设置 → 站点 Cookies」导入 youtube.com 的 cookies.txt 后重试。`;
+  }
+  if (text.includes('sign in to confirm') || text.includes('cookies for the authentication')) {
+    return `${raw}\n提示：该站点需要登录。去「设置 → 站点 Cookies」导入对应站点的 cookies.txt 后重试。`;
+  }
+  if (text.includes('private video') || text.includes('members-only') || text.includes('join this channel')) {
+    return `${raw}\n提示：需要账号权限（私有/会员内容），导入有权限账号的 cookies 后再试。`;
+  }
+  if (text.includes('video unavailable') || text.includes('this video is not available')) {
+    return `${raw}\n提示：视频已被删除或区域受限。`;
+  }
+  return raw;
+}
+
 export function startDownloadManager(ctx: AppContext): { stop: () => void } {
   const aria2 = new Aria2Client(ctx.config.aria2RpcUrl, ctx.config.aria2RpcSecret);
   const ytdlp = new YtdlpClient(ctx.config.ytdlpControlUrl, ctx.config.internalToken);
@@ -199,7 +219,7 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void } {
       case 'error':
         await updateTask(ctx.pool, task.id, {
           status: 'failed',
-          error: status.error ?? 'yt-dlp 下载失败',
+          error: explainDownloadError(status.error ?? 'yt-dlp 下载失败'),
           reservedBytes: 0,
           finishedAt: new Date(),
         });
