@@ -308,6 +308,12 @@ export const api = {
 
   storageOverview: () => request<StorageOverview>('/api/v1/system/storage'),
 
+  setQuota: (quotaBytes: number) =>
+    request<{ quotaBytes: number; usedBytes: number }>('/api/v1/system/quota', {
+      method: 'PATCH',
+      body: JSON.stringify({ quotaBytes }),
+    }),
+
   toolVersions: () =>
     request<{ aria2: string; ffmpeg: string; ytdlp: string; ytdlpPath: string }>('/api/v1/system/tools'),
 

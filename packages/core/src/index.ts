@@ -29,6 +29,7 @@ export {
   countUsers,
   ensureRootNode,
   setPassword,
+  setQuota,
   changePassword,
 } from './services/users.js';
 export {

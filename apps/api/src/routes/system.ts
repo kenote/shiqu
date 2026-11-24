@@ -1,4 +1,4 @@
-import { writeAudit } from '@shiqu/core';
+import { setQuota, writeAudit } from '@shiqu/core';
 import type { FastifyInstance } from 'fastify';
 import { YtdlpClient } from '../downloader/ytdlp.js';
 import { ApiError } from '../lib/http.js';
@@ -9,6 +9,42 @@ const TOOLS = new Set(['ytdlp', 'aria2', 'ffmpeg']);
 
 export async function registerSystemRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
   const control = new YtdlpClient(ctx.config.ytdlpControlUrl, ctx.config.internalToken);
+
+  app.patch('/api/v1/system/quota', async (request) => {
+    const user = requireUser(request);
+    const body = request.body as { quotaBytes?: unknown } | undefined;
+    const quotaBytes = Number(body?.quotaBytes);
+
+    if (!Number.isSafeInteger(quotaBytes) || quotaBytes <= 0) {
+      throw new ApiError(400, 'bad_request', 'quotaBytes 必须是正整数');
+    }
+    if (quotaBytes < 1024 ** 3) throw new ApiError(400, 'bad_request', '配额不能小于 1GB');
+
+    const used = await ctx.pool.query<{ used_bytes: string }>(
+      'select used_bytes from users where id = $1',
+      [user.id],
+    );
+    const usedBytes = Number(used.rows[0]?.used_bytes ?? '0');
+    if (quotaBytes < usedBytes) {
+      throw new ApiError(409, 'below_usage', `当前已用 ${usedBytes} 字节，配额不能设得更小`);
+    }
+
+    const usage = await ctx.storage.diskUsage();
+    if (quotaBytes > usage.totalBytes) {
+      throw new ApiError(400, 'too_large', '配额不能超过磁盘总容量');
+    }
+
+    await setQuota(ctx.pool, user.id, quotaBytes);
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'quota_change',
+      target: String(quotaBytes),
+      scope: 'web',
+      ip: request.ip,
+    });
+
+    return { quotaBytes, usedBytes };
+  });
 
   app.get('/api/v1/system/storage', async (request) => {
     const user = requireUser(request);

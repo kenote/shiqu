@@ -67,6 +67,9 @@ export default function SettingsView({ me }: { me: Me }) {
   const [cookies, setCookies] = useState<CookieStatus | null>(null);
   const [tools, setTools] = useState<{ aria2: string; ffmpeg: string; ytdlp: string } | null>(null);
   const [storage, setStorage] = useState<StorageOverview | null>(null);
+  const [quotaGb, setQuotaGb] = useState('');
+  const [quotaBusy, setQuotaBusy] = useState(false);
+  const [quotaMsg, setQuotaMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [upgrading, setUpgrading] = useState<string | null>(null);
   const [upgradeNote, setUpgradeNote] = useState<string | null>(null);
   const [pwdCurrent, setPwdCurrent] = useState('');
@@ -86,7 +89,9 @@ export default function SettingsView({ me }: { me: Me }) {
     setAudit(logs.items);
     setCookies(await api.cookieStatus().catch(() => null));
     setTools(await api.toolVersions().catch(() => null));
-    setStorage(await api.storageOverview().catch(() => null));
+    const overview = await api.storageOverview().catch(() => null);
+    setStorage(overview);
+    if (overview) setQuotaGb(String(Math.round((overview.quotaBytes / 1024 ** 3) * 10) / 10));
   }, []);
 
   useEffect(() => {
@@ -258,6 +263,73 @@ export default function SettingsView({ me }: { me: Me }) {
                 />
               </div>
               <p className="mt-1.5 text-[11px] text-slate-500">85% 告警、95% 拒绝新写入。</p>
+            </div>
+
+            <div className="border-t border-slate-200 pt-3 dark:border-white/10">
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="block">
+                  <span className="text-[11px] text-slate-500">调整配额（GB）</span>
+                  <input
+                    type="number"
+                    min={1}
+                    step="1"
+                    value={quotaGb}
+                    onChange={(event) => setQuotaGb(event.target.value)}
+                    className="mt-1 w-28 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={quotaBusy || !quotaGb}
+                  onClick={() => {
+                    const value = Number(quotaGb);
+                    if (!Number.isFinite(value) || value < 1) {
+                      setQuotaMsg({ ok: false, text: '至少 1GB' });
+                      return;
+                    }
+                    setQuotaBusy(true);
+                    setQuotaMsg(null);
+                    void api
+                      .setQuota(Math.round(value * 1024 ** 3))
+                      .then(async () => {
+                        setQuotaMsg({ ok: true, text: '配额已更新' });
+                        const overview = await api.storageOverview().catch(() => null);
+                        setStorage(overview);
+                      })
+                      .catch((err: Error) => setQuotaMsg({ ok: false, text: err.message }))
+                      .finally(() => setQuotaBusy(false));
+                  }}
+                  className="rounded-lg bg-sky-500 px-4 py-1.5 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                >
+                  {quotaBusy ? '保存中…' : '保存'}
+                </button>
+                <div className="flex gap-1">
+                  {[50, 100, 200, 500, 1000].map((gb) => (
+                    <button
+                      key={gb}
+                      type="button"
+                      onClick={() => setQuotaGb(String(gb))}
+                      className="rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-900/5 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+                    >
+                      {gb}G
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                不能低于当前已用（{formatBytes(storage.usedBytes)}），也不能超过磁盘总量。
+              </p>
+              {quotaMsg && (
+                <p
+                  className={`mt-1 text-[11px] ${
+                    quotaMsg.ok
+                      ? 'text-emerald-600 dark:text-emerald-300'
+                      : 'text-rose-600 dark:text-rose-300'
+                  }`}
+                >
+                  {quotaMsg.text}
+                </p>
+              )}
             </div>
           </div>
         )}

@@ -121,6 +121,10 @@ export async function changePassword(
   return 'ok';
 }
 
+export async function setQuota(pool: Pool, userId: string, quotaBytes: number): Promise<void> {
+  await pool.query('update users set quota_bytes = $2 where id = $1', [userId, quotaBytes]);
+}
+
 export async function setPassword(pool: Pool, userId: string, password: string): Promise<void> {
   const hash = await hashPassword(password);
   await pool.query('update users set password_hash = $2 where id = $1', [userId, hash]);
