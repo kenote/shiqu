@@ -23,20 +23,54 @@ function keyOf(secret: string): Buffer {
 
 const HTTP_ONLY_PREFIX = '#HttpOnly_';
 
+interface JsonCookie {
+  domain?: string;
+  name?: string;
+  value?: string;
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  expirationDate?: number;
+  expiration?: number;
+}
+
+function cookieLine(cookie: JsonCookie): string | null {
+  if (!cookie.domain || !cookie.name) return null;
+  const domain = String(cookie.domain);
+  const expires = Math.floor(Number(cookie.expirationDate ?? cookie.expiration ?? 0)) || 0;
+  const fields = [
+    domain,
+    domain.startsWith('.') ? 'TRUE' : 'FALSE',
+    cookie.path ?? '/',
+    cookie.secure ? 'TRUE' : 'FALSE',
+    String(expires),
+    String(cookie.name),
+    String(cookie.value ?? ''),
+  ];
+  const line = fields.join('\t');
+  return cookie.httpOnly ? `${HTTP_ONLY_PREFIX}${line}` : line;
+}
+
 /**
- * Netscape cookies.txt：制表符分隔，每行 7 列。
- *
- * 注意 `#HttpOnly_.youtube.com<TAB>...` 这种行：它以 `#` 开头但不是注释，
- * 是 Netscape 格式标记 HttpOnly 的方式。YouTube 的 SID/HSID/SAPISID 都是 HttpOnly，
- * 如果当成注释丢掉，上传的 cookies 看着"成功"但登录态实际是空的。
+ * 支持两种导出：
+ * 1. Netscape cookies.txt（制表符 7 列，`#HttpOnly_` 行不是注释）
+ * 2. JSON 数组（Cookie-Editor / EditThisCookie 的导出），自动转成 Netscape
  */
 export function parseCookieFile(text: string): { domains: number; normalized: string } {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  const domains = new Set<string>();
-  const keptLines: string[] = [];
+  const cleaned = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const trimmedText = cleaned.trim();
 
-  for (const line of lines) {
-    const trimmed = line.trimEnd();
+  if (trimmedText.startsWith('[') || trimmedText.startsWith('{')) {
+    return parseJsonCookies(trimmedText);
+  }
+
+  const lines = cleaned.split('\n');
+  const domains = new Set<string>();
+  const kept: string[] = [];
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!.trimEnd();
+    const trimmed = line.trimStart();
     if (!trimmed.trim()) continue;
 
     const isHttpOnly = trimmed.startsWith(HTTP_ONLY_PREFIX);
@@ -45,16 +79,52 @@ export function parseCookieFile(text: string): { domains: number; normalized: st
     const content = isHttpOnly ? trimmed.slice(HTTP_ONLY_PREFIX.length) : trimmed;
     const parts = content.split('\t');
     if (parts.length < 7) {
-      throw new CookieError('bad_format', '不是 Netscape cookies 格式（需要制表符分隔的 7 列）');
+      const guess = content.split(/\s+/).filter(Boolean).length >= 7 ? '（看起来是空格分隔的）' : '';
+      throw new CookieError(
+        'bad_format',
+        `第 ${index + 1} 行不是 7 列${guess}。请用浏览器扩展导出 Netscape 格式（制表符分隔），或直接导出 JSON。`,
+      );
     }
     domains.add(parts[0]!.replace(/^\./, '').toLowerCase());
-    keptLines.push(trimmed);
+    kept.push(isHttpOnly ? `${HTTP_ONLY_PREFIX}${content}` : content);
   }
 
-  if (keptLines.length === 0) throw new CookieError('bad_format', '文件里没有有效的 cookie 行');
+  if (kept.length === 0) throw new CookieError('bad_format', '文件里没有有效的 cookie 行');
 
-  const normalized = ['# Netscape HTTP Cookie File', ...keptLines, ''].join('\n');
+  const normalized = ['# Netscape HTTP Cookie File', ...kept, ''].join('\n');
   return { domains: domains.size, normalized };
+}
+
+function parseJsonCookies(text: string): { domains: number; normalized: string } {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new CookieError('bad_format', '看起来是 JSON，但解析失败');
+  }
+
+  const list = Array.isArray(data)
+    ? data
+    : data && typeof data === 'object' && Array.isArray((data as { cookies?: unknown }).cookies)
+      ? (data as { cookies: unknown[] }).cookies
+      : null;
+  if (!list) throw new CookieError('bad_format', 'JSON 里没有 cookies 数组');
+
+  const domains = new Set<string>();
+  const kept: string[] = [];
+  for (const item of list as JsonCookie[]) {
+    const line = cookieLine(item);
+    if (!line) continue;
+    const domain = String(item.domain).replace(/^\./, '').toLowerCase();
+    domains.add(domain);
+    kept.push(line);
+  }
+
+  if (kept.length === 0) throw new CookieError('bad_format', 'JSON 里没有可用的 cookie');
+  return {
+    domains: domains.size,
+    normalized: ['# Netscape HTTP Cookie File', ...kept, ''].join('\n'),
+  };
 }
 
 export async function setCookies(pool: Pool, userId: string, text: string, secret: string): Promise<CookieStatus> {
