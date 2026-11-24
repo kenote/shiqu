@@ -14,7 +14,11 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # yt-dlp：走 pip 而不是 curl 单文件，便于锁定版本与依赖
-RUN pip3 install --no-cache-dir --break-system-packages "yt-dlp>=2024.11.0"
+ARG YTDLP_VERSION=2024.11.0
+RUN pip3 install --no-cache-dir --break-system-packages "yt-dlp>=${YTDLP_VERSION}"
+
+# 在线升级装到这里：镜像重建后仍然生效（/data 是持久卷）
+ENV PYTHONPATH=/data/tools/py
 
 COPY scripts/egress.sh /usr/local/bin/egress.sh
 COPY scripts/downloader-entrypoint.sh /usr/local/bin/entrypoint.sh

@@ -33,8 +33,7 @@ QUALITY_FORMATS = {
 
 def run_ytdlp(task_id, url, outdir, cookies_path=None, quality="1080"):
     os.makedirs(outdir, exist_ok=True)
-    cmd = [
-        "yt-dlp",
+    args = [
         "--no-playlist",
         "--newline",
         "--no-warnings",
@@ -43,13 +42,14 @@ def run_ytdlp(task_id, url, outdir, cookies_path=None, quality="1080"):
         "-o", "%(title).150B [%(id)s].%(ext)s",
         "--progress-template",
         "download:%(progress.downloaded_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s",
-        url,
     ]
     if cookies_path:
-        cmd[1:1] = ["--cookies", cookies_path]
+        args += ["--cookies", cookies_path]
     fmt = QUALITY_FORMATS.get(quality or "1080", QUALITY_FORMATS["1080"])
-    cmd[1:1] = ["-f", fmt, "--merge-output-format", "mp4"]
+    args += ["-f", fmt, "--merge-output-format", "mp4"]
+    cmd = ["python3", "-m", "yt_dlp", *args, url]
     print(f"[control] ytdlp start task={task_id} quality={quality} fmt={fmt}", flush=True)
+
     try:
         proc = subprocess.Popen(
             cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
@@ -109,6 +109,52 @@ def make_thumb(src, dest):
     return False
 
 
+UPGRADE_LOCK = threading.Lock()
+LAST_UPGRADE = {"tool": None, "at": None, "ok": None, "detail": None}
+
+
+def tool_versions():
+    def run(cmd):
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            return (out.stdout or out.stderr).strip().splitlines()[0] if (out.stdout or out.stderr) else "?"
+        except Exception as exc:  # noqa: BLE001
+            return f"error: {exc}"
+
+    return {
+        "aria2": run(["aria2c", "--version"]),
+        "ffmpeg": run(["ffmpeg", "-version"]),
+        "ytdlp": run(["python3", "-m", "yt_dlp", "--version"]),
+        "ytdlpPath": os.environ.get("PYTHONPATH", ""),
+    }
+
+
+def upgrade_tool(tool):
+    if tool == "ytdlp":
+        target = "/data/tools/py"
+        os.makedirs(target, exist_ok=True)
+        before = tool_versions()["ytdlp"]
+        result = subprocess.run(
+            ["pip3", "install", "--no-cache-dir", "--upgrade", "--target", target, "yt-dlp"],
+            capture_output=True, text=True, timeout=300,
+        )
+        after = tool_versions()["ytdlp"]
+        return result.returncode == 0, before, after, (result.stdout + result.stderr)[-800:]
+
+    if tool in ("aria2", "ffmpeg"):
+        packages = ["aria2"] if tool == "aria2" else ["ffmpeg"]
+        before = tool_versions()[tool]
+        subprocess.run(["apt-get", "update", "-qq"], capture_output=True, timeout=180)
+        result = subprocess.run(
+            ["apt-get", "install", "-y", "--only-upgrade", *packages],
+            capture_output=True, text=True, timeout=600,
+        )
+        after = tool_versions()[tool]
+        return result.returncode == 0, before, after, (result.stdout + result.stderr)[-800:]
+
+    return False, "?", "?", f"unknown tool: {tool}"
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -140,6 +186,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return self._send(401, {"error": "unauthorized"})
         path = urlparse(self.path).path
+        if path == "/versions":
+            return self._send(200, tool_versions())
         if path.startswith("/ytdlp/"):
             task_id = path[len("/ytdlp/"):]
             task = task_snapshot(task_id)
@@ -172,6 +220,24 @@ class Handler(BaseHTTPRequestHandler):
                 target=run_ytdlp, args=(task_id, url, outdir, cookies_path, quality), daemon=True
             ).start()
             return self._send(200, {"ok": True})
+
+        if path == "/upgrade":
+            tool = body.get("tool")
+            if not UPGRADE_LOCK.acquire(blocking=False):
+                return self._send(409, {"error": "busy", "message": "已有升级在进行中"})
+            try:
+                ok, before, after, detail = upgrade_tool(tool)
+                LAST_UPGRADE.update(
+                    tool=tool, at=time.time(), ok=ok,
+                    detail={"before": before, "after": after, "log": detail},
+                )
+                return self._send(200 if ok else 500, {
+                    "ok": ok, "tool": tool, "before": before, "after": after,
+                    "restartRequired": tool in ("aria2", "ffmpeg"),
+                    "log": detail[-400:],
+                })
+            finally:
+                UPGRADE_LOCK.release()
 
         if path == "/thumb":
             src, dest = body.get("src"), body.get("dest")

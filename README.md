@@ -119,6 +119,16 @@ rclone lsd :webdav: \
 - `LOCK` 是真执行：锁住后不带 `If: (<token>)` 的 PUT/DELETE/MOVE 返回 423，30 分钟自动过期
 - Windows 资源管理器的 50MB 上限与明文 Basic 限制仍然存在，等上 TLS 后再验收
 
+## 升级下载器工具
+
+「设置 → 下载器工具」可以直接升级 aria2 / ffmpeg / yt-dlp，也能看当前版本。
+
+- **yt-dlp** 装在 `/data/tools/py`（持久卷）并通过 `PYTHONPATH` 优先加载，升级后立即生效，
+  容器重建也不会回退
+- **aria2 / ffmpeg** 走 `apt-get --only-upgrade`，升级后需要重启 downloader 容器
+- 镜像里的版本由 `docker/downloader.Dockerfile` 的 `ARG YTDLP_VERSION` 决定，
+  重新构建会把工具拉回镜像版本（`/data/tools/py` 里的新版仍会覆盖它）
+
 ## 运维
 
 ```bash

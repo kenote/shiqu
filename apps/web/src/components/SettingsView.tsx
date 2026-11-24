@@ -57,6 +57,9 @@ export default function SettingsView({ me }: { me: Me }) {
   const [label, setLabel] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
   const [cookies, setCookies] = useState<CookieStatus | null>(null);
+  const [tools, setTools] = useState<{ aria2: string; ffmpeg: string; ytdlp: string } | null>(null);
+  const [upgrading, setUpgrading] = useState<string | null>(null);
+  const [upgradeNote, setUpgradeNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -68,6 +71,7 @@ export default function SettingsView({ me }: { me: Me }) {
     setPasswords(pwd.items);
     setAudit(logs.items);
     setCookies(await api.cookieStatus().catch(() => null));
+    setTools(await api.toolVersions().catch(() => null));
   }, []);
 
   useEffect(() => {
@@ -231,6 +235,53 @@ export default function SettingsView({ me }: { me: Me }) {
             </div>
           ))}
         </div>
+      </Section>
+
+      <Section
+        title="下载器工具"
+        hint="yt-dlp 升级后立即生效，且会装在持久卷里，容器重建也不会丢；aria2 / ffmpeg 升级后需要重启 downloader 容器。"
+      >
+        {tools === null && <p className="text-xs text-slate-500">读取中…</p>}
+        {tools && (
+          <div className="divide-y divide-white/5">
+            {(
+              [
+                ['ytdlp', 'yt-dlp', tools.ytdlp],
+                ['aria2', 'aria2', tools.aria2],
+                ['ffmpeg', 'ffmpeg', tools.ffmpeg],
+              ] as const
+            ).map(([key, name, version]) => (
+              <div key={key} className="flex items-center gap-3 py-2">
+                <span className="w-20 shrink-0 text-sm text-slate-200">{name}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-500">{version}</span>
+                <button
+                  type="button"
+                  disabled={upgrading !== null}
+                  onClick={() => {
+                    setUpgrading(key);
+                    setUpgradeNote(null);
+                    void api
+                      .upgradeTool(key)
+                      .then(async (result) => {
+                        setUpgradeNote(
+                          `${result.tool}：${result.before} → ${result.after}` +
+                            (result.restartRequired ? '（重启 downloader 容器后生效）' : '（已生效）'),
+                        );
+                        setTools(await api.toolVersions().catch(() => tools));
+                      })
+                      .catch((err: Error) => setUpgradeNote(`升级失败：${err.message}`))
+                      .finally(() => setUpgrading(null));
+                  }}
+                  className="shrink-0 rounded border border-white/10 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/5 disabled:opacity-50"
+                >
+                  {upgrading === key ? '升级中…' : '升级'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {upgrading && <p className="mt-2 text-[11px] text-amber-300">升级可能要几分钟，别关页面。</p>}
+        {upgradeNote && <p className="mt-2 text-[11px] text-emerald-300">{upgradeNote}</p>}
       </Section>
 
       <Section title="审计日志" hint="最近 50 条：登录、分享、WebDAV 写操作、批量操作。">

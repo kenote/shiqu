@@ -16,7 +16,7 @@ export class YtdlpClient {
     private readonly token: string,
   ) {}
 
-  private async call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async call<T>(path: string, init: RequestInit = {}, timeoutMs = 10_000): Promise<T> {
     const response = await fetch(`${this.baseUrl}${path}`, {
       ...init,
       headers: {
@@ -24,7 +24,7 @@ export class YtdlpClient {
         'x-internal-token': this.token,
         ...(init.headers ?? {}),
       },
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await response.text();
     const data = text ? (JSON.parse(text) as T & { error?: string }) : null;
@@ -58,6 +58,26 @@ export class YtdlpClient {
 
   cancel(taskId: string): Promise<{ ok: boolean }> {
     return this.call(`/ytdlp/${encodeURIComponent(taskId)}`, { method: 'DELETE' });
+  }
+
+  versions(): Promise<{ aria2: string; ffmpeg: string; ytdlp: string; ytdlpPath: string }> {
+    return this.call('/versions');
+  }
+
+  upgrade(tool: 'ytdlp' | 'aria2' | 'ffmpeg'): Promise<{
+    ok: boolean;
+    tool: string;
+    before: string;
+    after: string;
+    restartRequired: boolean;
+    log?: string;
+  }> {
+    return this.call(
+      '/upgrade',
+      { method: 'POST', body: JSON.stringify({ tool }) },
+      // apt / pip 都可能跑几分钟
+      10 * 60 * 1000,
+    );
   }
 
   async thumb(src: string, dest: string): Promise<boolean> {

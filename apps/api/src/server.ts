@@ -22,6 +22,7 @@ import { registerMetricsRoute } from './routes/metrics.js';
 import { registerNodeRoutes } from './routes/nodes.js';
 import { registerDownloadRoutes } from './routes/downloads.js';
 import { registerShareRoutes } from './routes/shares.js';
+import { registerSystemRoutes } from './routes/system.js';
 import { registerDavAuth } from './webdav/auth.js';
 import { registerWebdavRoutes } from './webdav/routes.js';
 import { registerTreeRoutes } from './routes/tree.js';
@@ -152,6 +153,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   await registerAuthRoutes(app, ctx);
   await registerAppPasswordRoutes(app, ctx);
   await registerCookieRoutes(app, ctx);
+  await registerSystemRoutes(app, ctx);
   await registerNodeRoutes(app, ctx);
   await registerUploadRoutes(app, ctx);
   await registerTreeRoutes(app, ctx);

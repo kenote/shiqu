@@ -291,6 +291,15 @@ export const api = {
 
   deleteCookies: () => request<null>('/api/v1/cookies', { method: 'DELETE' }),
 
+  toolVersions: () =>
+    request<{ aria2: string; ffmpeg: string; ytdlp: string; ytdlpPath: string }>('/api/v1/system/tools'),
+
+  upgradeTool: (tool: 'ytdlp' | 'aria2' | 'ffmpeg') =>
+    request<{ ok: boolean; tool: string; before: string; after: string; restartRequired: boolean; log?: string }>(
+      '/api/v1/system/tools/upgrade',
+      { method: 'POST', body: JSON.stringify({ tool }) },
+    ),
+
   purgeNode: (id: string) =>
     request<{ freedBytes: number; removedBlobs: number }>(
       `/api/v1/trash/${encodeURIComponent(id)}`,
