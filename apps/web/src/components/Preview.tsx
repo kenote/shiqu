@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, type NodeDto } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
 import Markdown from './Markdown.js';
+import OfficePreview from './OfficePreview.js';
 import VideoPlayer from './VideoPlayer.js';
 
 const TEXT_PREVIEW_LIMIT = 512 * 1024;
@@ -16,6 +17,8 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
 
   const isMarkdown = mime.startsWith('text/markdown') || MARKDOWN_RE.test(node.name);
   const isText = isMarkdown || mime.startsWith('text/') || mime === 'application/json';
+  const isOffice = /\.(docx|xlsx)$/i.test(node.name) || mime.includes('wordprocessingml') || mime.includes('spreadsheetml');
+  const isLegacyOffice = !isOffice && /\.(doc|xls|ppt|pptx)$/i.test(node.name);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -107,6 +110,13 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
             <iframe src={url} title={node.name} className="h-full w-full rounded-md bg-white" />
           )}
 
+          {isOffice && <OfficePreview url={url} name={node.name} mime={mime} size={node.size} />}
+          {isLegacyOffice && (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              旧版 .doc / .xls 和 PPT 暂不支持在线预览，请点右上角「下载」。
+            </p>
+          )}
+
           {isText && isMarkdown && mode === 'rendered' && (
             <div className="w-full rounded-lg bg-white/80 dark:bg-ink-900/60 px-6 py-5">
               {textError ?? (text === null ? <p className="text-sm text-slate-500">读取中…</p> : <Markdown text={text} />)}
@@ -122,7 +132,9 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
             !mime.startsWith('video/') &&
             !mime.startsWith('audio/') &&
             mime !== 'application/pdf' &&
-            !isText && (
+            !isText &&
+            !isOffice &&
+            !isLegacyOffice && (
               <p className="text-sm text-slate-600 dark:text-slate-400">这个类型不支持在线预览，点右上角「下载」取回。</p>
             )}
         </div>

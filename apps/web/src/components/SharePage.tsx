@@ -4,6 +4,7 @@ import { formatBytes } from '../lib/upload.js';
 import { DownloadIcon } from './icons.js';
 import Logo from './Logo.js';
 import Markdown from './Markdown.js';
+import OfficePreview from './OfficePreview.js';
 import VideoPlayer from './VideoPlayer.js';
 
 type PageState = 'loading' | 'ready' | 'need-code' | 'error';
@@ -61,6 +62,11 @@ export default function SharePage({ token }: { token: string }) {
   const isMarkdown =
     Boolean(meta) && (Boolean(meta?.mime?.startsWith('text/markdown')) || /\.(md|markdown|mdown|mkd|mdx)$/i.test(meta!.name));
   const isText = Boolean(meta) && (isMarkdown || Boolean(meta?.mime?.startsWith('text/')) || meta?.mime === 'application/json');
+  const isOffice =
+    Boolean(meta) &&
+    (/\.(docx|xlsx)$/i.test(meta!.name) ||
+      Boolean(meta?.mime?.includes('wordprocessingml')) ||
+      Boolean(meta?.mime?.includes('spreadsheetml')));
 
   useEffect(() => {
     if (!isText || !meta) return;
@@ -148,6 +154,11 @@ export default function SharePage({ token }: { token: string }) {
                 )}
                 {isAudio && <audio src={url} controls className="mx-auto w-full max-w-xl" />}
                 {isPdf && <iframe src={url} title={meta.name} className="h-[60vh] w-full rounded-lg bg-white" />}
+                {isOffice && meta && (
+                  <div className="mx-auto w-full max-w-4xl">
+                    <OfficePreview url={url} name={meta.name} mime={meta.mime ?? ''} size={meta.size} />
+                  </div>
+                )}
                 {isText && (
                   <div className="mx-auto max-h-[60vh] w-full max-w-3xl overflow-auto rounded-lg bg-white/80 dark:bg-ink-900/70 px-6 py-5">
                     {isMarkdown ? (
@@ -161,7 +172,7 @@ export default function SharePage({ token }: { token: string }) {
                     )}
                   </div>
                 )}
-                {!isImage && !isVideo && !isAudio && !isPdf && !isText && (
+                {!isImage && !isVideo && !isAudio && !isPdf && !isText && !isOffice && (
                   <p className="py-12 text-center text-sm text-slate-500">这个文件类型不支持在线预览，请直接下载。</p>
                 )}
               </div>
