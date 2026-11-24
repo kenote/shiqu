@@ -20,6 +20,7 @@ const ACTION_LABELS: Record<string, string> = {
   login_failed: '登录失败',
   passkey_login: '通行密钥登录',
   downloader_restart: '重启下载器',
+  extract: '解压压缩包',
   passkey_create: '添加通行密钥',
   passkey_delete: '删除通行密钥',
   share_create: '创建分享',

@@ -1,4 +1,6 @@
 import {
+  ExtractError,
+  extractZipArchive,
   getAncestors,
   getNode,
   getRootNode,
@@ -100,6 +102,42 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
     });
 
     return { ok, failed };
+  });
+
+  app.post('/api/v1/nodes/:id/extract', async (request) => {
+    const user = requireUser(request);
+    const { id } = request.params as { id: string };
+    const body = request.body as { targetParentId?: unknown } | undefined;
+
+    let targetParentId: string | null = null;
+    if (body?.targetParentId !== undefined && body.targetParentId !== null) {
+      targetParentId = assertUuid(body.targetParentId, 'targetParentId');
+      const parent = await getNode(ctx.pool, user.id, targetParentId);
+      if (!parent || !parent.isDir) throw new ApiError(404, 'not_found', '目标目录不存在');
+    }
+
+    try {
+      const result = await extractZipArchive(ctx.pool, ctx.storage, {
+        userId: user.id,
+        nodeId: assertUuid(id, 'id'),
+        targetParentId,
+      });
+      void writeAudit(ctx.pool, {
+        userId: user.id,
+        action: 'extract',
+        target: `${result.fileCount} 个文件`,
+        scope: 'web',
+        ip: request.ip,
+      });
+      return result;
+    } catch (err) {
+      if (err instanceof ExtractError) {
+        throw new ApiError(err.code === 'quota_exceeded' ? 507 : 400, err.code, err.message, {
+          cause: err,
+        });
+      }
+      throw err;
+    }
   });
 
   app.get('/api/v1/nodes/:id/thumb', async (request, reply) => {

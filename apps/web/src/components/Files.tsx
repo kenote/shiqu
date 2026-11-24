@@ -76,6 +76,8 @@ export default function Files({
   const [error, setError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [preview, setPreview] = useState<NodeDto | null>(null);
+  const [extracting, setExtracting] = useState<{ name: string } | null>(null);
+  const [extractMsg, setExtractMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [modal, setModal] = useState<ModalState | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -218,6 +220,26 @@ export default function Files({
     search ? node.name.toLowerCase().includes(search.toLowerCase()) : true,
   );
 
+  const extractArchive = async (node: NodeDto) => {
+    setExtracting({ name: node.name });
+    setExtractMsg(null);
+    try {
+      const result = await api.extractNode(node.id, folderId ?? null);
+      await refresh();
+      setExtractMsg({
+        ok: true,
+        text:
+          `已解压 ${result.fileCount} 个文件（${formatBytes(result.totalBytes)}）` +
+          (result.skipped ? `，跳过 ${result.skipped} 个不安全条目` : ''),
+      });
+    } catch (err) {
+      setExtractMsg({ ok: false, text: err instanceof Error ? err.message : '解压失败' });
+    } finally {
+      setExtracting(null);
+      window.setTimeout(() => setExtractMsg(null), 8000);
+    }
+  };
+
   const fileMenu = (node: NodeDto): MenuItem[] => {
     const items: MenuItem[] = [];
     if (node.isDir) items.push({ label: '打开', onSelect: () => openNode(node) });
@@ -229,6 +251,9 @@ export default function Files({
           window.location.href = api.contentUrl(node, true);
         },
       });
+    }
+    if (!node.isDir && (node.mime === 'application/zip' || /\.zip$/i.test(node.name))) {
+      items.push({ label: '解压到当前文件夹', onSelect: () => void extractArchive(node) });
     }
     if (!node.isDir) {
       items.push({ label: '分享', onSelect: () => setModal({ kind: 'share', node }) });
@@ -507,6 +532,25 @@ export default function Files({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {extracting && (
+        <div className="fixed bottom-4 left-4 z-30 flex max-w-xs items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs text-slate-700 shadow-2xl backdrop-blur dark:border-white/10 dark:bg-ink-900/95 dark:text-slate-300">
+          <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent" />
+          <span className="truncate">正在解压 {extracting.name}…</span>
+        </div>
+      )}
+
+      {extractMsg && !extracting && (
+        <div
+          className={`fixed bottom-4 left-4 z-30 max-w-sm rounded-xl border px-3 py-2 text-xs shadow-2xl backdrop-blur ${
+            extractMsg.ok
+              ? 'border-emerald-500/30 bg-emerald-50/95 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
+              : 'border-rose-500/30 bg-rose-50/95 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+          }`}
+        >
+          {extractMsg.text}
         </div>
       )}
 

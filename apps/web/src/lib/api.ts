@@ -391,6 +391,12 @@ export const api = {
   toolVersions: () =>
     request<{ aria2: string; ffmpeg: string; ytdlp: string; ytdlpPath: string }>('/api/v1/system/tools'),
 
+  extractNode: (id: string, targetParentId?: string | null) =>
+    request<{ folderNodeId: string; fileCount: number; totalBytes: number; skipped: number }>(
+      `/api/v1/nodes/${encodeURIComponent(id)}/extract`,
+      { method: 'POST', body: JSON.stringify({ targetParentId: targetParentId ?? null }) },
+    ),
+
   restartDownloader: () =>
     request<{ ok: boolean }>('/api/v1/system/downloader/restart', { method: 'POST' }),
 

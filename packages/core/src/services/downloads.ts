@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Pool } from '../db.js';
 import type { StorageDriver } from '../storage/driver.js';
 import { importStagedFile } from './import.js';
+import { uniqueName } from './naming.js';
 import { createFolder } from './tree.js';
 
 export type DownloadKind = 'http' | 'magnet' | 'torrent' | 'video';
@@ -263,7 +264,19 @@ export async function importStagedTree(
   const topLevel = await readdir(input.stagingRoot, { withFileTypes: true }).catch(() => []);
   const topDirs = topLevel.filter((entry) => entry.isDirectory());
 
-  let rootParentId = input.targetParentId;
+  // 顶层文件实际挂在根节点下（parent_id = root.id），所以 uniqueName 必须先拿到根节点 id，
+  // 否则重名检测会漏掉同级的其他文件/目录。
+  let targetParentId = input.targetParentId;
+  if (!targetParentId) {
+    const root = await pool.query<{ id: string }>(
+      `select id from nodes where user_id = $1 and parent_id is null and path = '/' limit 1`,
+      [input.userId],
+    );
+    targetParentId = root.rows[0]?.id ?? null;
+  }
+
+  let rootParentId = targetParentId;
+  let wrapperNodeId: string | null = null;
   let basePrefix = '';
 
   const needFolder = files.length > 1 || topDirs.length > 0;
@@ -271,15 +284,18 @@ export async function importStagedTree(
     const folderName = topDirs.length === 1 ? topDirs[0]!.name : input.fallbackName;
     const folder = await createFolder(pool, {
       userId: input.userId,
-      parentId: input.targetParentId,
-      name: folderName,
+      parentId: targetParentId,
+      // 解压 / 下载重名时自动让位，而不是整个失败
+      name: await uniqueName(pool, input.userId, targetParentId, folderName),
     });
+    wrapperNodeId = folder.id;
     rootParentId = folder.id;
     if (topDirs.length === 1) basePrefix = `${folderName}/`;
   }
 
   const dirCache = new Map<string, string>();
   let totalBytes = 0;
+  let fileNodeId: string | null = null;
 
   for (const file of files) {
     const relative = basePrefix && file.rel.startsWith(basePrefix) ? file.rel.slice(basePrefix.length) : file.rel;
@@ -295,12 +311,16 @@ export async function importStagedTree(
         parentId = cached;
         continue;
       }
-      const dir = await createFolder(pool, { userId: input.userId, parentId, name: segment });
+      const dir = await createFolder(pool, {
+        userId: input.userId,
+        parentId,
+        name: await uniqueName(pool, input.userId, parentId, segment),
+      });
       dirCache.set(walked, dir.id);
       parentId = dir.id;
     }
 
-    await importStagedFile(pool, driver, {
+    const imported = await importStagedFile(pool, driver, {
       userId: input.userId,
       parentId,
       name: fileName,
@@ -309,10 +329,11 @@ export async function importStagedTree(
       stagingPath: file.abs,
       mime: input.mimeOf ? input.mimeOf(fileName) : null,
     });
+    fileNodeId = imported.nodeId;
     totalBytes += file.size;
   }
 
-  const rootNodeId = rootParentId ?? input.targetParentId;
+  const rootNodeId = needFolder ? wrapperNodeId : fileNodeId;
   if (!rootNodeId) throw new Error('导入失败：缺少目标目录');
   return { rootNodeId, fileCount: files.length, totalBytes };
 }
