@@ -38,6 +38,8 @@ export interface AppConfig {
   metricsToken: string;
   /** 回收站保留天数 */
   trashRetentionDays: number;
+  /** 视频站默认画质：1080 / 720 / 480 / best */
+  videoQuality: string;
   /** 离线下载并发上限 */
   downloadGlobalLimit: number;
   downloadUserLimit: number;
@@ -118,6 +120,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     aria2RpcSecret: env.ARIA2_RPC_SECRET?.trim() || '',
     ytdlpControlUrl: env.YTDLP_CONTROL_URL?.trim() || 'http://downloader:6900',
     internalToken: env.INTERNAL_TOKEN?.trim() || '',
+    videoQuality: ['1080', '720', '480', 'best'].includes(env.VIDEO_QUALITY?.trim() ?? '')
+      ? (env.VIDEO_QUALITY as string).trim()
+      : '1080',
     downloadLimitBps: readInt(env, 'DOWNLOAD_LIMIT_BPS', 0, { min: 0, max: Number.MAX_SAFE_INTEGER }),
     metricsToken: env.METRICS_TOKEN?.trim() || '',
     trashRetentionDays: readInt(env, 'TRASH_RETENTION_DAYS', 30, { min: 1, max: 3650 }),

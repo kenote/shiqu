@@ -23,7 +23,15 @@ def task_snapshot(task_id):
         return dict(task) if task else None
 
 
-def run_ytdlp(task_id, url, outdir, cookies_path=None):
+QUALITY_FORMATS = {
+    "1080": "bv*[height<=1080]+ba/b[height<=1080]/b",
+    "720": "bv*[height<=720]+ba/b[height<=720]/b",
+    "480": "bv*[height<=480]+ba/b[height<=480]/b",
+    "best": "bv*+ba/b",
+}
+
+
+def run_ytdlp(task_id, url, outdir, cookies_path=None, quality="1080"):
     os.makedirs(outdir, exist_ok=True)
     cmd = [
         "yt-dlp",
@@ -39,6 +47,9 @@ def run_ytdlp(task_id, url, outdir, cookies_path=None):
     ]
     if cookies_path:
         cmd[1:1] = ["--cookies", cookies_path]
+    fmt = QUALITY_FORMATS.get(quality or "1080", QUALITY_FORMATS["1080"])
+    cmd[1:1] = ["-f", fmt, "--merge-output-format", "mp4"]
+    print(f"[control] ytdlp start task={task_id} quality={quality} fmt={fmt}", flush=True)
     try:
         proc = subprocess.Popen(
             cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
@@ -151,13 +162,14 @@ class Handler(BaseHTTPRequestHandler):
             if not all([task_id, url, outdir]):
                 return self._send(400, {"error": "missing_fields"})
             cookies_path = body.get("cookiesPath")
+            quality = body.get("quality") or "1080"
             with LOCK:
                 TASKS[task_id] = {
                     "status": "running", "downloaded": 0, "total": None,
                     "speed": 0, "error": None, "started": time.time(),
                 }
             threading.Thread(
-                target=run_ytdlp, args=(task_id, url, outdir, cookies_path), daemon=True
+                target=run_ytdlp, args=(task_id, url, outdir, cookies_path, quality), daemon=True
             ).start()
             return self._send(200, {"ok": True})
 

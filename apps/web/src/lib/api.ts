@@ -94,6 +94,7 @@ export interface DownloadTask {
   etaSeconds: number | null;
   reservedBytes: number;
   aria2Gid: string | null;
+  quality: string | null;
   targetParent: string | null;
   error: string | null;
   createdAt: string;
@@ -231,10 +232,10 @@ export const api = {
 
   listDownloads: () => request<{ items: DownloadTask[] }>('/api/v1/downloads'),
 
-  createDownload: (source: string, targetParentId?: string | null) =>
+  createDownload: (source: string, targetParentId?: string | null, quality?: string | null) =>
     request<DownloadTask>('/api/v1/downloads', {
       method: 'POST',
-      body: JSON.stringify({ source, targetParentId: targetParentId ?? null }),
+      body: JSON.stringify({ source, targetParentId: targetParentId ?? null, quality: quality ?? null }),
     }),
 
   pauseDownload: (id: string) =>

@@ -21,6 +21,7 @@ PROPPATCH（props jsonb）、LOCK/UNLOCK（30 分钟，真执行：未带 token 
 完成后自动导入到指定目录（多文件自动建目录），SSE 推送进度，支持暂停/继续/取消、
 并发上限（全局 3 / 单用户 2）、每日任务数上限、重复链接拦截。
 **M5 完成**：视频站走 yt-dlp（YouTube / B站 / Vimeo 等自动识别，也可显式 `kind: video`），
+支持画质选择（1080p / 720p / 480p / 最高，默认 1080p，用 yt-dlp 的 `-f` 选择器并按 mp4 合流）、
 支持导入站点 cookies（Netscape 格式，AES-256-GCM 加密存库，任务结束即删临时明文），
 ffmpeg 合流；进度同样走 SSE；视频缩略图由 downloader 里的 ffmpeg 抽帧，缓存在 `/data/thumb/<sha>.jpg`，
 网格视图直接显示。**M6 完成**：单用户下载限速（令牌桶，覆盖 Web / 分享 / WebDAV GET）、审计日志（登录、分享、WebDAV 写操作、

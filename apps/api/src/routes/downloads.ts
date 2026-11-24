@@ -33,7 +33,9 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
 
   app.post('/api/v1/downloads', async (request, reply) => {
     const user = requireUser(request);
-    const body = request.body as { source?: unknown; targetParentId?: unknown; kind?: unknown } | undefined;
+    const body = request.body as
+      | { source?: unknown; targetParentId?: unknown; kind?: unknown; quality?: unknown }
+      | undefined;
     const source = typeof body?.source === 'string' ? body.source.trim() : '';
 
     const detected = await assertSafeSource(source);
@@ -41,6 +43,11 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
     const isVideo = body?.kind === 'video' || (detected === 'http' && VIDEO_SITES.test(host));
     const kind = isVideo ? ('video' as const) : detected;
     const engine = isVideo ? ('ytdlp' as const) : ('aria2' as const);
+
+    const requestedQuality = typeof body?.quality === 'string' ? body.quality.trim() : '';
+    const quality = ['1080', '720', '480', 'best'].includes(requestedQuality)
+      ? requestedQuality
+      : ctx.config.videoQuality;
 
     const duplicate = await ctx.pool.query(
       `select 1 from download_tasks
@@ -86,6 +93,7 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
       engine,
       targetParent: targetParentId,
       stagingDir,
+      quality: engine === 'ytdlp' ? quality : null,
     });
 
     await ensureStagingDir(stagingDir);
@@ -102,7 +110,7 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
           await writeFile(cookiesPath, jar, { mode: 0o600 });
         }
         try {
-          await ytdlp.start(id, source, stagingDir, cookiesPath);
+          await ytdlp.start(id, source, stagingDir, { cookiesPath, quality });
         } catch (err) {
           if (cookiesPath) await rm(cookiesPath, { force: true }).catch(() => {});
           throw err;

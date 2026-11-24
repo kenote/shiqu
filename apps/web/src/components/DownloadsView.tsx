@@ -23,6 +23,24 @@ const STATUS_CLASS: Record<DownloadTask['status'], string> = {
   canceled: 'text-slate-500',
 };
 
+const VIDEO_SITES =
+  /(^|\.)(youtube\.com|youtu\.be|bilibili\.com|b23\.tv|vimeo\.com|twitter\.com|x\.com|tiktok\.com|twitch\.tv|dailymotion\.com|nicovideo\.jp)$/i;
+
+const QUALITY_OPTIONS = [
+  { value: '1080', label: '1080p（推荐）' },
+  { value: '720', label: '720p' },
+  { value: '480', label: '480p' },
+  { value: 'best', label: '最高画质' },
+];
+
+function isVideoSite(source: string): boolean {
+  try {
+    return VIDEO_SITES.test(new URL(source).hostname);
+  } catch {
+    return false;
+  }
+}
+
 const ACTIVE_STATUSES: DownloadTask['status'][] = ['queued', 'running', 'paused', 'importing'];
 
 function isActive(task: DownloadTask): boolean {
@@ -46,6 +64,7 @@ export default function DownloadsView() {
   const [tasks, setTasks] = useState<DownloadTask[] | null>(null);
   const [filter, setFilter] = useState<'active' | 'done'>('active');
   const [source, setSource] = useState('');
+  const [quality, setQuality] = useState('1080');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -85,7 +104,7 @@ export default function DownloadsView() {
     setBusy(true);
     setError(null);
     try {
-      await api.createDownload(value);
+      await api.createDownload(value, null, isVideoSite(value) ? quality : null);
       setSource('');
       setFilter('active');
       await refresh();
@@ -114,6 +133,19 @@ export default function DownloadsView() {
     <div className="flex h-full flex-col">
       <form onSubmit={submit} className="border-b border-white/10 px-6 py-4">
         <div className="flex flex-col gap-2 sm:flex-row">
+          {isVideoSite(source) && (
+            <select
+              value={quality}
+              onChange={(event) => setQuality(event.target.value)}
+              className="shrink-0 rounded-lg border border-white/10 bg-ink-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500/60"
+            >
+              {QUALITY_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
           <input
             value={source}
             onChange={(event) => setSource(event.target.value)}
@@ -192,6 +224,7 @@ export default function DownloadsView() {
                       </>
                     )}
                     {task.status === 'done' && ` · ${formatBytes(task.doneBytes)}`}
+                    {task.quality && ` · ${task.quality === 'best' ? '最高画质' : `${task.quality}p`}`}
                     {task.error && ` · ${task.error}`}
                   </p>
                 </div>

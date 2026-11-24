@@ -29,6 +29,7 @@ export interface DownloadTaskDto {
   etaSeconds: number | null;
   reservedBytes: number;
   aria2Gid: string | null;
+  quality: string | null;
   targetParent: string | null;
   error: string | null;
   createdAt: string;
@@ -48,6 +49,7 @@ interface TaskRow {
   eta_seconds: number | null;
   reserved_bytes: string;
   aria2_gid: string | null;
+  quality: string | null;
   target_parent: string | null;
   staging_dir: string | null;
   error: string | null;
@@ -56,7 +58,7 @@ interface TaskRow {
 }
 
 const COLUMNS = `id, kind, source, engine, status, progress, total_bytes, done_bytes, speed_bps,
-  eta_seconds, reserved_bytes, aria2_gid, target_parent, staging_dir, error, created_at, finished_at`;
+  eta_seconds, reserved_bytes, aria2_gid, quality, target_parent, staging_dir, error, created_at, finished_at`;
 
 function toDto(row: TaskRow): DownloadTaskDto {
   return {
@@ -72,6 +74,7 @@ function toDto(row: TaskRow): DownloadTaskDto {
     etaSeconds: row.eta_seconds,
     reservedBytes: Number(row.reserved_bytes),
     aria2Gid: row.aria2_gid,
+    quality: row.quality,
     targetParent: row.target_parent,
     error: row.error,
     createdAt: row.created_at.toISOString(),
@@ -89,13 +92,23 @@ export async function createDownloadTask(
     engine: DownloadEngine;
     targetParent: string | null;
     stagingDir: string;
+    quality?: string | null;
   },
 ): Promise<DownloadTaskDto> {
   const { rows } = await pool.query<TaskRow>(
-    `insert into download_tasks (id, user_id, kind, source, engine, status, target_parent, staging_dir)
-     values ($1, $2, $3, $4, $5, 'queued', $6, $7)
+    `insert into download_tasks (id, user_id, kind, source, engine, status, target_parent, staging_dir, quality)
+     values ($1, $2, $3, $4, $5, 'queued', $6, $7, $8)
      returning ${COLUMNS}`,
-    [input.id, input.userId, input.kind, input.source, input.engine, input.targetParent, input.stagingDir],
+    [
+      input.id,
+      input.userId,
+      input.kind,
+      input.source,
+      input.engine,
+      input.targetParent,
+      input.stagingDir,
+      input.quality ?? null,
+    ],
   );
   return toDto(rows[0]!);
 }
