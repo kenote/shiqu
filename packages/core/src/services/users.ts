@@ -121,6 +121,10 @@ export async function changePassword(
   return 'ok';
 }
 
+export async function setEmail(pool: Pool, userId: string, email: string): Promise<void> {
+  await pool.query('update users set email = $2 where id = $1', [userId, email]);
+}
+
 export async function setQuota(pool: Pool, userId: string, quotaBytes: number): Promise<void> {
   await pool.query('update users set quota_bytes = $2 where id = $1', [userId, quotaBytes]);
 }

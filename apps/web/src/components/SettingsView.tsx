@@ -59,7 +59,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function SettingsView({ me }: { me: Me }) {
+export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) {
   const [passwords, setPasswords] = useState<AppPassword[] | null>(null);
   const [audit, setAudit] = useState<AuditItem[] | null>(null);
   const [label, setLabel] = useState('');
@@ -72,6 +72,10 @@ export default function SettingsView({ me }: { me: Me }) {
   const [quotaMsg, setQuotaMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [upgrading, setUpgrading] = useState<string | null>(null);
   const [upgradeNote, setUpgradeNote] = useState<string | null>(null);
+  const [emailValue, setEmailValue] = useState(me.email);
+  const [emailPassword, setEmailPassword] = useState('');
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailMsg, setEmailMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pwdCurrent, setPwdCurrent] = useState('');
   const [pwdNext, setPwdNext] = useState('');
   const [pwdConfirm, setPwdConfirm] = useState('');
@@ -117,6 +121,22 @@ export default function SettingsView({ me }: { me: Me }) {
 
   const webdavUrl = `${window.location.origin}/dav`;
 
+  const submitEmail = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setEmailMsg(null);
+    setEmailBusy(true);
+    try {
+      const result = await api.changeEmail(emailValue.trim(), emailPassword);
+      onMeChange({ ...me, email: result.email });
+      setEmailMsg({ ok: true, text: '邮箱已更新，WebDAV 客户端需要用新邮箱作为用户名' });
+      setEmailPassword('');
+    } catch (err) {
+      setEmailMsg({ ok: false, text: err instanceof Error ? err.message : '修改失败' });
+    } finally {
+      setEmailBusy(false);
+    }
+  };
+
   const submitPassword = async (event: React.FormEvent) => {
     event.preventDefault();
     setPwdMsg(null);
@@ -145,6 +165,46 @@ export default function SettingsView({ me }: { me: Me }) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-6">
       <Section title="账号与密码" hint={`当前登录：${me.email}。改密后其他设备会被强制退出，当前这个会话保留。`}>
+        <form onSubmit={submitEmail} className="mb-5 space-y-2 border-b border-slate-200 pb-5 dark:border-white/10">
+          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+            <label className="block">
+              <span className="text-[11px] text-slate-500">登录邮箱</span>
+              <input
+                type="email"
+                value={emailValue}
+                onChange={(event) => setEmailValue(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] text-slate-500">当前密码</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={emailPassword}
+                onChange={(event) => setEmailPassword(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={emailBusy || !emailValue || !emailPassword}
+              className="self-end rounded-lg border border-slate-200 px-4 py-2 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
+            >
+              {emailBusy ? '保存中…' : '保存邮箱'}
+            </button>
+          </div>
+          {emailMsg && (
+            <p
+              className={`text-[11px] ${
+                emailMsg.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'
+              }`}
+            >
+              {emailMsg.text}
+            </p>
+          )}
+        </form>
+
         <form onSubmit={submitPassword} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block">

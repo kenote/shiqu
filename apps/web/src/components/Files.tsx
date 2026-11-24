@@ -60,7 +60,15 @@ interface MenuState {
 
 const VIEW_MODE_KEY = 'shiqu:view-mode';
 
-export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }) {
+export default function Files({
+  me,
+  onLogout,
+  onMeChange,
+}: {
+  me: Me;
+  onLogout: () => void;
+  onMeChange: (me: Me) => void;
+}) {
   const [view, setView] = useState<SidebarView>('files');
   const [folderId, setFolderId] = useState<string | null>(null);
   const [data, setData] = useState<ListResponse | null>(null);
@@ -368,7 +376,7 @@ export default function Files({ me, onLogout }: { me: Me; onLogout: () => void }
 
           {view === 'downloads' && <DownloadsView />}
 
-          {view === 'settings' && <SettingsView me={me} />}
+          {view === 'settings' && <SettingsView me={me} onMeChange={onMeChange} />}
 
           {view === 'trash' && trash && (
             <div className="px-4 py-2">

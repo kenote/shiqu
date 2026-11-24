@@ -30,6 +30,7 @@ export {
   ensureRootNode,
   setPassword,
   setQuota,
+  setEmail,
   changePassword,
 } from './services/users.js';
 export {

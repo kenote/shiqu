@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, type Me } from './lib/api.js';
 import Files from './components/Files.js';
 import Login from './components/Login.js';
@@ -12,6 +12,7 @@ function shareTokenFromPath(): string | null {
 export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [shareToken] = useState<string | null>(() => shareTokenFromPath());
+  const handleMeChange = useCallback((next: Me) => setMe(next), []);
 
   useEffect(() => {
     if (shareToken) return;
@@ -32,5 +33,11 @@ export default function App() {
 
   if (me === null) return <Login onLogin={setMe} />;
 
-  return <Files me={me} onLogout={() => setMe(null)} />;
+  return (
+    <Files
+      me={me}
+      onLogout={() => setMe(null)}
+      onMeChange={handleMeChange}
+    />
+  );
 }

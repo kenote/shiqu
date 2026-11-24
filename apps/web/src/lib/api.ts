@@ -184,6 +184,12 @@ export const api = {
 
   logout: () => request<null>('/api/v1/auth/logout', { method: 'POST' }),
 
+  changeEmail: (email: string, currentPassword: string) =>
+    request<{ email: string }>('/api/v1/auth/email', {
+      method: 'PATCH',
+      body: JSON.stringify({ email, currentPassword }),
+    }),
+
   changePassword: (currentPassword: string, newPassword: string) =>
     request<{ ok: boolean }>('/api/v1/auth/password', {
       method: 'POST',

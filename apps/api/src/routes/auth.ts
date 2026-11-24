@@ -2,6 +2,7 @@ import {
   changePassword,
   createSession,
   destroySession,
+  setEmail,
   writeAudit,
   findUserByEmail,
   listAudit,
@@ -121,6 +122,45 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     reply.code(204);
     return null;
+  });
+
+  app.patch('/api/v1/auth/email', async (request) => {
+    const user = requireUser(request);
+    const body = request.body as { email?: unknown; currentPassword?: unknown } | undefined;
+    const email = typeof body?.email === 'string' ? body.email.trim() : '';
+    const currentPassword = typeof body?.currentPassword === 'string' ? body.currentPassword : '';
+
+    if (!email || !currentPassword) throw new ApiError(400, 'bad_request', '新邮箱和当前密码都必填');
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new ApiError(400, 'bad_email', '邮箱格式不正确');
+    }
+    if (email.toLowerCase() === user.email.toLowerCase()) {
+      throw new ApiError(400, 'bad_request', '新邮箱和当前邮箱相同');
+    }
+
+    const account = await findUserByEmail(ctx.pool, user.email);
+    if (!account || !(await verifyPassword(currentPassword, account.passwordHash))) {
+      throw new ApiError(401, 'bad_current_password', '当前密码不正确');
+    }
+
+    try {
+      await setEmail(ctx.pool, user.id, email);
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') {
+        throw new ApiError(409, 'email_taken', '这个邮箱已经被占用');
+      }
+      throw err;
+    }
+
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'email_change',
+      target: email,
+      scope: 'web',
+      ip: request.ip,
+    });
+
+    return { email };
   });
 
   app.post('/api/v1/auth/password', async (request) => {
