@@ -686,7 +686,7 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
         <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
           rclone 示例：rclone lsd :webdav: --webdav-url {webdavUrl} --webdav-vendor other
           --webdav-user {me.email} --webdav-pass &quot;$(rclone obscure 密码)&quot;。
-          阶段 A 没有 TLS，Windows 资源管理器会拒绝明文 Basic，建议先用 rclone / RaiDrive。
+          Windows 资源管理器可以直接用上面的 https 地址连接；若遇到证书或权限问题，rclone / RaiDrive 更稳。
         </p>
       </Section>
 

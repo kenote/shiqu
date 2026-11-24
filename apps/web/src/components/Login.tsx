@@ -124,10 +124,6 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
             </button>
           </>
         )}
-
-        <p className="mt-6 text-center text-[11px] leading-relaxed text-slate-400 dark:text-slate-600">
-          阶段 A 无 TLS，密码明文过内网 · 仅限可信网络
-        </p>
       </div>
     </div>
   );

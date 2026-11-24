@@ -171,7 +171,7 @@ export default function SharePage({ token }: { token: string }) {
         </div>
 
         <p className="mt-6 text-center text-[11px] text-slate-400 dark:text-slate-600">
-          由「石渠」生成 · 阶段 A 无 TLS，链接请只在可信网络里传递
+          由「石渠」生成
         </p>
       </div>
     </div>
