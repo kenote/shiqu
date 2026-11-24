@@ -46,6 +46,9 @@ SHIQ_ADMIN_EMAIL=admin@shiqu.local
 SHIQ_ADMIN_PASSWORD=$ADMIN_PASS
 SHIQ_VERSION=0.1.0
 TZ=Asia/Shanghai
+# 阶段 B：Caddy 反代 + TLS
+TRUST_PROXY=true
+COOKIE_SECURE=true
 EOF
   chmod 600 "$ENV_FILE"
   echo
