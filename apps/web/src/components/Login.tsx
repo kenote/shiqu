@@ -2,7 +2,7 @@ import { startAuthentication } from '@simplewebauthn/browser';
 import { useState } from 'react';
 import { api, ApiError, type Me } from '../lib/api.js';
 import { browserSupportsWebAuthn, passkeyErrorMessage } from '../lib/passkey.js';
-import { CloudIcon } from './icons.js';
+import Logo from './Logo.js';
 
 export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
   const [email, setEmail] = useState('');
@@ -50,9 +50,7 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
 
       <div className="relative w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-500 text-slate-950">
-            <CloudIcon width={24} height={24} />
-          </span>
+          <Logo size={48} className="drop-shadow-[0_10px_24px_rgba(14,165,233,0.35)]" />
           <div className="text-center">
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">石渠</h1>
             <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.35em] text-slate-500">

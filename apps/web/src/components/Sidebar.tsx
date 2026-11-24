@@ -1,6 +1,7 @@
 import type { Me, Quota } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
-import { CloudIcon, DownloadIcon, FolderIcon, LogoutIcon, SettingsIcon, ShareIcon, TrashIcon } from './icons.js';
+import { DownloadIcon, FolderIcon, LogoutIcon, SettingsIcon, ShareIcon, TrashIcon } from './icons.js';
+import Logo from './Logo.js';
 import ThemeSwitcher from './ThemeSwitcher.js';
 
 export type SidebarView = 'files' | 'trash' | 'shares' | 'downloads' | 'settings';
@@ -30,9 +31,7 @@ export default function Sidebar({
   return (
     <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 dark:border-white/10 bg-white/80 dark:bg-ink-900/60 md:flex">
       <div className="flex items-center gap-2.5 px-5 py-5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500 text-slate-950">
-          <CloudIcon width={18} height={18} />
-        </span>
+        <Logo size={32} />
         <div>
           <p className="text-sm font-semibold tracking-wide text-slate-900 dark:text-white">石渠</p>
           <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-500">shiqu</p>

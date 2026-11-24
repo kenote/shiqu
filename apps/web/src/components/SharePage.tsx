@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, type PublicShareMeta } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
-import { CloudIcon, DownloadIcon } from './icons.js';
+import { DownloadIcon } from './icons.js';
+import Logo from './Logo.js';
 import Markdown from './Markdown.js';
 import VideoPlayer from './VideoPlayer.js';
 
@@ -83,9 +84,7 @@ export default function SharePage({ token }: { token: string }) {
 
       <div className="relative w-full max-w-2xl">
         <div className="mb-6 flex items-center justify-center gap-2 text-slate-600 dark:text-slate-400">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500 text-slate-950">
-            <CloudIcon width={16} height={16} />
-          </span>
+          <Logo size={28} />
           <span className="text-sm">石渠分享</span>
         </div>
 
