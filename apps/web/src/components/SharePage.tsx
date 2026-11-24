@@ -3,6 +3,7 @@ import { api, ApiError, type PublicShareMeta } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
 import { CloudIcon, DownloadIcon } from './icons.js';
 import Markdown from './Markdown.js';
+import VideoPlayer from './VideoPlayer.js';
 
 type PageState = 'loading' | 'ready' | 'need-code' | 'error';
 
@@ -141,7 +142,11 @@ export default function SharePage({ token }: { token: string }) {
 
               <div className="bg-black/30 p-3">
                 {isImage && <img src={url} alt={meta.name} className="mx-auto max-h-[60vh] rounded-lg object-contain" />}
-                {isVideo && <video src={url} controls playsInline className="mx-auto max-h-[60vh] w-full rounded-lg" />}
+                {isVideo && (
+                  <div className="mx-auto h-[60vh] w-full">
+                    <VideoPlayer src={url} className="h-full w-full" />
+                  </div>
+                )}
                 {isAudio && <audio src={url} controls className="mx-auto w-full max-w-xl" />}
                 {isPdf && <iframe src={url} title={meta.name} className="h-[60vh] w-full rounded-lg bg-white" />}
                 {isText && (

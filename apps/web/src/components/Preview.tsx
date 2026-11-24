@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, type NodeDto } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
 import Markdown from './Markdown.js';
+import VideoPlayer from './VideoPlayer.js';
 
 const TEXT_PREVIEW_LIMIT = 512 * 1024;
 const MARKDOWN_RE = /\.(md|markdown|mdown|mkd|mdx)$/i;
@@ -96,7 +97,11 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
           {mime.startsWith('image/') && (
             <img src={url} alt={node.name} className="max-h-full max-w-full object-contain" />
           )}
-          {mime.startsWith('video/') && <video src={url} controls playsInline className="max-h-full w-full" />}
+          {mime.startsWith('video/') && (
+            <div className="h-[70vh] w-full">
+              <VideoPlayer src={url} poster={`/api/v1/nodes/${node.id}/thumb`} className="h-full w-full" />
+            </div>
+          )}
           {mime.startsWith('audio/') && <audio src={url} controls className="w-full max-w-xl" />}
           {mime === 'application/pdf' && (
             <iframe src={url} title={node.name} className="h-full w-full rounded-md bg-white" />
