@@ -25,7 +25,7 @@ PROPPATCH（props jsonb）、LOCK/UNLOCK（30 分钟，真执行：未带 token 
 支持导入站点 cookies（Netscape 格式，AES-256-GCM 加密存库，任务结束即删临时明文），
 ffmpeg 合流；进度同样走 SSE；视频缩略图由 downloader 里的 ffmpeg 抽帧，缓存在 `/data/thumb/<sha>.jpg`，
 网格视图直接显示。**M6 完成**：单用户下载限速（令牌桶，覆盖 Web / 分享 / WebDAV GET）、审计日志（登录、分享、WebDAV 写操作、
-批量操作）、`/metrics` Prometheus 指标、`scripts/backup.sh` 备份、回收站 30 天自动清理、
+批量操作）、`/metrics` Prometheus 指标、`scripts/backup.sh` 备份、回收站 30 天自动清理、支持一键清空、
 导入重名自动加后缀（`a.txt` → `a (2).txt`）。
 
 **界面**：预览支持图片 / 视频 / 音频 / PDF / Markdown / 代码，以及 Word（`.docx`）和 Excel（`.xlsx`）在线预览

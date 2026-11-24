@@ -8,6 +8,7 @@ import {
   type TrashItem,
 } from '../lib/api.js';
 import { formatBytes, formatDate, uploadFile } from '../lib/upload.js';
+import ConfirmModal from './ConfirmModal.js';
 import ContextMenu, { type MenuItem } from './ContextMenu.js';
 import FileBrowser from './FileBrowser.js';
 import FolderPicker from './FolderPicker.js';
@@ -78,6 +79,8 @@ export default function Files({
   const [preview, setPreview] = useState<NodeDto | null>(null);
   const [extracting, setExtracting] = useState<{ name: string } | null>(null);
   const [extractMsg, setExtractMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [trashClearOpen, setTrashClearOpen] = useState(false);
+  const [trashMsg, setTrashMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [modal, setModal] = useState<ModalState | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -219,6 +222,8 @@ export default function Files({
   const filtered = (data?.items ?? []).filter((node) =>
     search ? node.name.toLowerCase().includes(search.toLowerCase()) : true,
   );
+
+  const trashBytes = (trash ?? []).reduce((sum, item) => sum + item.totalSize, 0);
 
   const extractArchive = async (node: NodeDto) => {
     setExtracting({ name: node.name });
@@ -423,6 +428,17 @@ export default function Files({
 
           {view === 'trash' && trash && (
             <div className="px-4 py-2">
+              {trashMsg && (
+                <p
+                  className={`mb-2 rounded-lg px-3 py-2 text-[11px] ${
+                    trashMsg.ok
+                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+                      : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {trashMsg.text}
+                </p>
+              )}
               {trash.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 py-20 text-center">
                   <TrashIcon width={34} height={34} className="text-slate-700" />
@@ -430,6 +446,18 @@ export default function Files({
                 </div>
               ) : (
                 <>
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2 px-2">
+                    <p className="text-[11px] text-slate-500">
+                      共 {trash.length} 项 · {formatBytes(trashBytes)}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setTrashClearOpen(true)}
+                      className="rounded border border-rose-500/30 px-2.5 py-1 text-[11px] text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
+                    >
+                      清空回收站
+                    </button>
+                  </div>
                   <div className="flex items-center gap-3 border-b border-slate-200/70 dark:border-white/5 px-2 py-1.5 text-[11px] text-slate-500">
                     <span className="flex-1">名称</span>
                     <span className="hidden w-36 text-right sm:block">删除时间</span>
@@ -722,6 +750,35 @@ export default function Files({
             </button>
           </div>
         </Modal>
+      )}
+
+      {trashClearOpen && (
+        <ConfirmModal
+          title="清空回收站"
+          message={
+            <>
+              回收站里的{' '}
+              <strong className="text-slate-900 dark:text-white">{trash?.length ?? 0} 项</strong>
+              （{formatBytes(trashBytes)}）会被永久删除，无法恢复。确定继续？
+            </>
+          }
+          confirmText="清空"
+          tone="danger"
+          onConfirm={async () => {
+            const result = await api.purgeAllTrash();
+            setTrashMsg({
+              ok: result.failed.length === 0,
+              text:
+                result.failed.length === 0
+                  ? `已清空 ${result.removed} 项，释放 ${formatBytes(result.freedBytes)}`
+                  : `已清除 ${result.removed} 项，${result.failed.length} 项失败（可能还有未撤销的分享）`,
+            });
+            await refresh();
+            void api.me().then((info) => onMeChange(info.user)).catch(() => {});
+            window.setTimeout(() => setTrashMsg(null), 8000);
+          }}
+          onClose={() => setTrashClearOpen(false)}
+        />
       )}
 
       {modal?.kind === 'purge' && (

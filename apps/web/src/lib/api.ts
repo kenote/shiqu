@@ -277,6 +277,13 @@ export const api = {
 
   listTrash: () => request<{ items: TrashItem[] }>('/api/v1/trash'),
 
+  purgeAllTrash: () =>
+    request<{
+      removed: number;
+      freedBytes: number;
+      failed: Array<{ id: string; name: string; message: string }>;
+    }>('/api/v1/trash', { method: 'DELETE' }),
+
   restoreNode: (id: string) =>
     request<NodeDto>(`/api/v1/trash/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
 

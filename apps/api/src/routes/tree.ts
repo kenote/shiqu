@@ -73,6 +73,36 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
     return restoreNode(ctx.pool, { userId: user.id, nodeId: assertUuid(id, 'id') });
   });
 
+  // 清空回收站：逐个彻底删除，统计成功/失败（仍有分享链接的会失败）
+  app.delete('/api/v1/trash', async (request) => {
+    const user = requireUser(request);
+    const items = await listTrash(ctx.pool, user.id);
+
+    let removed = 0;
+    let freedBytes = 0;
+    const failed: Array<{ id: string; name: string; message: string }> = [];
+
+    for (const item of items) {
+      try {
+        const result = await purgeNode(ctx.pool, ctx.storage, { userId: user.id, nodeId: item.id });
+        removed += 1;
+        freedBytes += result.freedBytes;
+      } catch (err) {
+        failed.push({ id: item.id, name: item.name, message: (err as Error).message });
+      }
+    }
+
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'trash_purge_all',
+      target: `${removed}/${items.length} 项`,
+      scope: 'web',
+      ip: request.ip,
+    });
+
+    return { removed, freedBytes, failed };
+  });
+
   app.delete('/api/v1/trash/:id', async (request) => {
     const user = requireUser(request);
     const { id } = request.params as { id: string };
