@@ -53,6 +53,12 @@ export function explainDownloadError(raw: string): string {
   if (text.includes('private video') || text.includes('members-only') || text.includes('join this channel')) {
     return `${raw}\n提示：需要账号权限（私有/会员内容），导入有权限账号的 cookies 后再试。`;
   }
+  if (text.includes('only images are available') || text.includes('sabr')) {
+    return `${raw}\n提示：YouTube 对这个账号启用了 SABR 实验，服务器拿不到视频流（只剩缩略图）。换一个 Google 账号重新导出 cookies 再试，或者过几天等 yt-dlp 适配。`;
+  }
+  if (text.includes('the page needs to be reloaded')) {
+    return `${raw}\n提示：YouTube 风控拦截了这个请求，换账号 cookies 或稍后重试。`;
+  }
   if (text.includes('requested format is not available')) {
     return `${raw}\n提示：该视频没有所选画质，下载器已自动回退到最高可用画质；如果仍失败，试试升级 yt-dlp。`;
   }
