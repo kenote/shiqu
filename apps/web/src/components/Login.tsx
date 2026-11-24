@@ -63,6 +63,7 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
 
         <form
           onSubmit={submit}
+          autoComplete="off"
           className="space-y-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/90 dark:bg-ink-900/80 p-6 backdrop-blur"
         >
           <label className="block">
@@ -82,7 +83,8 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
             <input
               type="password"
               required
-              autoComplete="current-password"
+              // 不让浏览器把已保存的密码塞进来，登录页默认保持空白
+              autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               className="mt-1.5 w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-ink-950 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 outline-none transition focus:border-sky-500/60"
