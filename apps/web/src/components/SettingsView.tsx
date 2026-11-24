@@ -12,6 +12,7 @@ import {
 import { browserSupportsWebAuthn, passkeyErrorMessage } from '../lib/passkey.js';
 import { PASSWORD_STRENGTH_LABELS, passwordProblem, passwordStrength } from '../lib/password.js';
 import { formatBytes, formatDate } from '../lib/upload.js';
+import ConfirmModal from './ConfirmModal.js';
 import ThemeSwitcher from './ThemeSwitcher.js';
 
 const ACTION_LABELS: Record<string, string> = {
@@ -141,7 +142,7 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   const [quotaBusy, setQuotaBusy] = useState(false);
   const [quotaMsg, setQuotaMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [upgrading, setUpgrading] = useState<string | null>(null);
-  const [restarting, setRestarting] = useState(false);
+  const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
   const [restartMsg, setRestartMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [upgradeNote, setUpgradeNote] = useState<string | null>(null);
   const [emailValue, setEmailValue] = useState('');
@@ -200,20 +201,12 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   const webdavUrl = `${window.location.origin}/dav`;
 
   const restartDownloader = async () => {
-    if (!window.confirm('重启下载器会中断正在进行的下载任务，确定继续？')) return;
-    setRestarting(true);
     setRestartMsg(null);
-    try {
-      await api.restartDownloader();
-      setRestartMsg({ ok: true, text: '已发送重启指令，约 5–10 秒后恢复' });
-      window.setTimeout(() => {
-        void api.toolVersions().then(setTools).catch(() => {});
-      }, 9000);
-    } catch (err) {
-      setRestartMsg({ ok: false, text: err instanceof Error ? err.message : '重启失败' });
-    } finally {
-      setRestarting(false);
-    }
+    await api.restartDownloader();
+    setRestartMsg({ ok: true, text: '已发送重启指令，约 5–10 秒后恢复' });
+    window.setTimeout(() => {
+      void api.toolVersions().then(setTools).catch(() => {});
+    }, 9000);
   };
 
   const addPasskey = async () => {
@@ -883,11 +876,10 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-white/10">
             <button
               type="button"
-              onClick={() => void restartDownloader()}
-              disabled={restarting}
+              onClick={() => setRestartConfirmOpen(true)}
               className="rounded-lg border border-amber-500/40 px-3 py-1.5 text-xs text-amber-700 hover:bg-amber-500/10 disabled:opacity-50 dark:text-amber-300"
             >
-              {restarting ? '发送中…' : '重启下载器'}
+              重启下载器
             </button>
             <span className="text-[11px] text-slate-500">会中断进行中的下载；重启后约 5–10 秒恢复。</span>
           </div>
@@ -902,6 +894,22 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
           </p>
         )}
       </Section>
+
+      {restartConfirmOpen && (
+        <ConfirmModal
+          title="重启下载器"
+          message={
+            <>
+              重启会中断<strong className="text-slate-900 dark:text-white">正在进行的下载任务</strong>，
+              已暂停/排队的任务需要重新开始。确定继续？
+            </>
+          }
+          confirmText="重启"
+          tone="warning"
+          onConfirm={restartDownloader}
+          onClose={() => setRestartConfirmOpen(false)}
+        />
+      )}
 
       <Section title="审计日志" hint="最近 50 条：登录、分享、WebDAV 写操作、批量操作。">
         {audit === null && <p className="text-xs text-slate-500">加载中…</p>}
