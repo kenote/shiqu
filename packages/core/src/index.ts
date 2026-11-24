@@ -145,3 +145,5 @@ export {
 } from './services/cookies.js';
 
 export { reconcileBlobs, type ReconcileStats } from './services/reconcile.js';
+
+export { issueCode, consumeCode, isOwner, CodeError, type CodePurpose } from './services/auth-codes.js';

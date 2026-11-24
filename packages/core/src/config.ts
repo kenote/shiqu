@@ -49,6 +49,13 @@ export interface AppConfig {
   trustProxy: boolean;
   /** 上 TLS 后 cookie 必须带 Secure */
   cookieSecure: boolean;
+  /** SMTP（用于邮箱验证码；不配则验证码写到日志） */
+  smtpHost?: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser?: string;
+  smtpPass?: string;
+  smtpFrom?: string;
   /** cookies 加密密钥（建议与 APP_SECRET 分开） */
   cookieSecret: string;
   /** 新用户默认配额（字节） */
@@ -133,6 +140,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     downloadGlobalLimit: readInt(env, 'DOWNLOAD_GLOBAL_LIMIT', 3, { min: 1, max: 20 }),
     downloadUserLimit: readInt(env, 'DOWNLOAD_USER_LIMIT', 2, { min: 1, max: 20 }),
     appSecret: env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',
+    smtpHost: env.SMTP_HOST?.trim() || undefined,
+    smtpPort: readInt(env, 'SMTP_PORT', 587, { min: 1, max: 65535 }),
+    smtpSecure: env.SMTP_SECURE === 'true',
+    smtpUser: env.SMTP_USER?.trim() || undefined,
+    smtpPass: env.SMTP_PASS || undefined,
+    smtpFrom: env.SMTP_FROM?.trim() || undefined,
     trustProxy: env.TRUST_PROXY === 'true',
     cookieSecure: env.COOKIE_SECURE === 'true',
     cookieSecret: env.COOKIE_SECRET?.trim() || env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',

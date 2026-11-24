@@ -129,9 +129,20 @@ export async function setQuota(pool: Pool, userId: string, quotaBytes: number): 
   await pool.query('update users set quota_bytes = $2 where id = $1', [userId, quotaBytes]);
 }
 
-export async function setPassword(pool: Pool, userId: string, password: string): Promise<void> {
+export async function setPassword(
+  pool: Pool,
+  userId: string,
+  password: string,
+  keepToken?: string,
+): Promise<void> {
   const hash = await hashPassword(password);
   await pool.query('update users set password_hash = $2 where id = $1', [userId, hash]);
-  // 改密后踢掉所有会话
-  await pool.query('delete from sessions where user_id = $1', [userId]);
+  if (keepToken) {
+    await pool.query('delete from sessions where user_id = $1 and token_sha256 <> $2', [
+      userId,
+      sha256Bytes(keepToken),
+    ]);
+  } else {
+    await pool.query('delete from sessions where user_id = $1', [userId]);
+  }
 }

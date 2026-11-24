@@ -75,6 +75,10 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   const [emailValue, setEmailValue] = useState(me.email);
   const [emailPassword, setEmailPassword] = useState('');
   const [emailBusy, setEmailBusy] = useState(false);
+  const [emailCode, setEmailCode] = useState('');
+  const [pwdCode, setPwdCode] = useState('');
+  const [codeBusy, setCodeBusy] = useState<'email' | 'password' | null>(null);
+  const [codeMsg, setCodeMsg] = useState<string | null>(null);
   const [emailMsg, setEmailMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pwdCurrent, setPwdCurrent] = useState('');
   const [pwdNext, setPwdNext] = useState('');
@@ -121,15 +125,32 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
 
   const webdavUrl = `${window.location.origin}/dav`;
 
+  const sendCode = async (purpose: 'email' | 'password') => {
+    setCodeBusy(purpose);
+    setCodeMsg(null);
+    try {
+      const result = await api.sendCode(purpose);
+      setCodeMsg(result.hint ?? '验证码已发送到当前邮箱，10 分钟内有效');
+    } catch (err) {
+      setCodeMsg(err instanceof Error ? err.message : '发送失败');
+    } finally {
+      setCodeBusy(null);
+    }
+  };
+
   const submitEmail = async (event: React.FormEvent) => {
     event.preventDefault();
     setEmailMsg(null);
     setEmailBusy(true);
     try {
-      const result = await api.changeEmail(emailValue.trim(), emailPassword);
+      const result = await api.changeEmail(
+        emailValue.trim(),
+        me.isOwner ? { currentPassword: emailPassword } : { code: emailCode },
+      );
       onMeChange({ ...me, email: result.email });
       setEmailMsg({ ok: true, text: '邮箱已更新，WebDAV 客户端需要用新邮箱作为用户名' });
       setEmailPassword('');
+      setEmailCode('');
     } catch (err) {
       setEmailMsg({ ok: false, text: err instanceof Error ? err.message : '修改失败' });
     } finally {
@@ -150,11 +171,15 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
     }
     setPwdBusy(true);
     try {
-      await api.changePassword(pwdCurrent, pwdNext);
+      await api.changePassword(
+        pwdNext,
+        me.isOwner ? { currentPassword: pwdCurrent } : { code: pwdCode },
+      );
       setPwdMsg({ ok: true, text: '密码已更新，其他设备已强制退出登录' });
       setPwdCurrent('');
       setPwdNext('');
       setPwdConfirm('');
+      setPwdCode('');
     } catch (err) {
       setPwdMsg({ ok: false, text: err instanceof Error ? err.message : '修改失败' });
     } finally {
@@ -164,7 +189,14 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-6">
-      <Section title="账号与密码" hint={`当前登录：${me.email}。改密后其他设备会被强制退出，当前这个会话保留。`}>
+      <Section
+        title="账号与密码"
+        hint={
+          me.isOwner
+            ? `当前登录：${me.email}（系统所有者）。修改邮箱或密码需要当前密码。`
+            : `当前登录：${me.email}。修改邮箱或密码需要发送到当前邮箱的验证码。`
+        }
+      >
         <form onSubmit={submitEmail} className="mb-5 space-y-2 border-b border-slate-200 pb-5 dark:border-white/10">
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
             <label className="block">
@@ -176,19 +208,44 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
                 className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
               />
             </label>
-            <label className="block">
-              <span className="text-[11px] text-slate-500">当前密码</span>
-              <input
-                type="password"
-                autoComplete="current-password"
-                value={emailPassword}
-                onChange={(event) => setEmailPassword(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
-              />
-            </label>
+
+            {me.isOwner ? (
+              <label className="block">
+                <span className="text-[11px] text-slate-500">当前密码</span>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={emailPassword}
+                  onChange={(event) => setEmailPassword(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+                />
+              </label>
+            ) : (
+              <label className="block">
+                <span className="text-[11px] text-slate-500">邮箱验证码</span>
+                <div className="mt-1 flex gap-1">
+                  <input
+                    value={emailCode}
+                    inputMode="numeric"
+                    maxLength={6}
+                    onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, ''))}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void sendCode('email')}
+                    disabled={codeBusy !== null}
+                    className="shrink-0 rounded-lg border border-slate-200 px-3 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
+                  >
+                    {codeBusy === 'email' ? '发送中…' : '发送'}
+                  </button>
+                </div>
+              </label>
+            )}
+
             <button
               type="submit"
-              disabled={emailBusy || !emailValue || !emailPassword}
+              disabled={emailBusy || !emailValue || (me.isOwner ? !emailPassword : emailCode.length !== 6)}
               className="self-end rounded-lg border border-slate-200 px-4 py-2 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
             >
               {emailBusy ? '保存中…' : '保存邮箱'}
@@ -208,17 +265,7 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
         <form onSubmit={submitPassword} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block">
-              <span className="text-[11px] text-slate-500 dark:text-slate-500">当前密码</span>
-              <input
-                type="password"
-                autoComplete="current-password"
-                value={pwdCurrent}
-                onChange={(event) => setPwdCurrent(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
-              />
-            </label>
-            <label className="block">
-              <span className="text-[11px] text-slate-500 dark:text-slate-500">新密码（≥8 位）</span>
+              <span className="text-[11px] text-slate-500">新密码（≥8 位）</span>
               <input
                 type="password"
                 autoComplete="new-password"
@@ -228,7 +275,7 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
               />
             </label>
             <label className="block">
-              <span className="text-[11px] text-slate-500 dark:text-slate-500">再输一次</span>
+              <span className="text-[11px] text-slate-500">再输一次</span>
               <input
                 type="password"
                 autoComplete="new-password"
@@ -237,22 +284,63 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
                 className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
               />
             </label>
+
+            {me.isOwner ? (
+              <label className="block">
+                <span className="text-[11px] text-slate-500">当前密码</span>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={pwdCurrent}
+                  onChange={(event) => setPwdCurrent(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+                />
+              </label>
+            ) : (
+              <label className="block">
+                <span className="text-[11px] text-slate-500">密码验证码</span>
+                <div className="mt-1 flex gap-1">
+                  <input
+                    value={pwdCode}
+                    inputMode="numeric"
+                    maxLength={6}
+                    onChange={(event) => setPwdCode(event.target.value.replace(/\D/g, ''))}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void sendCode('password')}
+                    disabled={codeBusy !== null}
+                    className="shrink-0 rounded-lg border border-slate-200 px-3 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
+                  >
+                    {codeBusy === 'password' ? '发送中…' : '发送'}
+                  </button>
+                </div>
+              </label>
+            )}
           </div>
+
           <div className="flex items-center gap-3">
             <button
               type="submit"
-              disabled={pwdBusy || !pwdCurrent || !pwdNext}
+              disabled={pwdBusy || !pwdNext || (me.isOwner ? !pwdCurrent : pwdCode.length !== 6)}
               className="rounded-lg bg-sky-500 px-4 py-1.5 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
             >
               {pwdBusy ? '保存中…' : '修改密码'}
             </button>
             {pwdMsg && (
-              <span className={`text-[11px] ${pwdMsg.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'}`}>
+              <span
+                className={`text-[11px] ${
+                  pwdMsg.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'
+                }`}
+              >
                 {pwdMsg.text}
               </span>
             )}
           </div>
         </form>
+
+        {codeMsg && <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-500">{codeMsg}</p>}
       </Section>
 
       <Section

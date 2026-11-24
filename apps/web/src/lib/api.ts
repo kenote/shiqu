@@ -42,6 +42,7 @@ export interface Me {
   quotaBytes: number;
   usedBytes: number;
   reservedBytes: number;
+  isOwner: boolean;
 }
 
 export interface UploadSession {
@@ -184,16 +185,22 @@ export const api = {
 
   logout: () => request<null>('/api/v1/auth/logout', { method: 'POST' }),
 
-  changeEmail: (email: string, currentPassword: string) =>
+  changeEmail: (email: string, auth: { currentPassword?: string; code?: string }) =>
     request<{ email: string }>('/api/v1/auth/email', {
       method: 'PATCH',
-      body: JSON.stringify({ email, currentPassword }),
+      body: JSON.stringify({ email, ...auth }),
     }),
 
-  changePassword: (currentPassword: string, newPassword: string) =>
+  changePassword: (newPassword: string, auth: { currentPassword?: string; code?: string }) =>
     request<{ ok: boolean }>('/api/v1/auth/password', {
       method: 'POST',
-      body: JSON.stringify({ currentPassword, newPassword }),
+      body: JSON.stringify({ newPassword, ...auth }),
+    }),
+
+  sendCode: (purpose: 'email' | 'password') =>
+    request<{ ok: boolean; delivery: 'smtp' | 'log'; hint?: string }>('/api/v1/auth/code', {
+      method: 'POST',
+      body: JSON.stringify({ purpose }),
     }),
 
   listNodes: (parentId?: string | null) =>
