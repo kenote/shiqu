@@ -10,7 +10,8 @@
 		max_size 100GB
 	}
 
-	reverse_proxy 127.0.0.1:8080 {
+	# 走 docker0 网关的静态地址：不依赖容器名解析，容器重建也不会 502
+	reverse_proxy 172.17.0.1:8080 {
 		# SSE 必须关闭缓冲
 		flush_interval -1
 		transport http {
