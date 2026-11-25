@@ -48,6 +48,24 @@ const UPLOAD_CODE_STATUS: Record<string, number> = {
   disk_full: 507,
 };
 
+const APP_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "frame-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "child-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "manifest-src 'self'",
+].join('; ');
+
 export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   const app = Fastify({
     logger: {
@@ -77,8 +95,38 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   app.addHttpMethod('LOCK', { hasBody: true });
   app.addHttpMethod('UNLOCK', { hasBody: false });
 
-  app.addHook('onSend', async (_request, reply, payload) => {
+  app.addHook('onSend', async (request, reply, payload) => {
     reply.header('x-content-type-options', 'nosniff');
+    // 同源 iframe 要允许（PDF 预览），但页面本身不允许被别的站嵌
+    reply.header('x-frame-options', 'SAMEORIGIN');
+    reply.header('referrer-policy', 'strict-origin-when-cross-origin');
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+    if (request.protocol === 'https') {
+      reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    }
+
+    // 前端壳 / 静态资源的缓存策略：
+    // - index.html（含 SPA 兜底）必须每次回源，否则发版后用户长时间看到旧界面
+    // - /assets/ 下是带内容 hash 的产物，可以一年不变
+    // - 其余静态文件（favicon 等）短缓存
+    const url = request.raw.url ?? '/';
+    const apiLike =
+      url.startsWith('/api/') ||
+      url.startsWith('/dav') ||
+      url.startsWith('/healthz') ||
+      url.startsWith('/internal/');
+    if (!apiLike) {
+      const type = String(reply.getHeader('content-type') ?? '');
+      if (type.includes('text/html')) {
+        reply.header('cache-control', 'no-store');
+        reply.header('content-security-policy', APP_CSP);
+      } else if (url.startsWith('/assets/')) {
+        reply.header('cache-control', 'public, max-age=31536000, immutable');
+      } else if (type) {
+        reply.header('cache-control', 'public, max-age=3600');
+      }
+    }
+
     return payload;
   });
 
