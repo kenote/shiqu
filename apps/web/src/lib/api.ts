@@ -194,9 +194,10 @@ export interface StorageOverview {
   quotaBytes: number;
   usedBytes: number;
   reservedBytes: number;
-  blobCount: number;
-  blobBytes: number;
-  disk: { freeBytes: number; totalBytes: number; usedPercent: number };
+  /** 全局物理信息只有所有者能拿到，普通成员为 null */
+  blobCount: number | null;
+  blobBytes: number | null;
+  disk: { freeBytes: number; totalBytes: number; usedPercent: number } | null;
 }
 
 export interface CookieStatus {

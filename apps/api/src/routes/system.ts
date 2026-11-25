@@ -51,15 +51,12 @@ export async function registerSystemRoutes(app: FastifyInstance, ctx: AppContext
 
   app.get('/api/v1/system/storage', async (request) => {
     const user = requireUser(request);
+    const owner = await isOwner(ctx.pool, user.id);
 
-    const [usage, userRow, blobRow, reservedRow] = await Promise.all([
-      ctx.storage.diskUsage(),
+    const [userRow, reservedRow] = await Promise.all([
       ctx.pool.query<{ quota_bytes: string; used_bytes: string }>(
         'select quota_bytes, used_bytes from users where id = $1',
         [user.id],
-      ),
-      ctx.pool.query<{ count: string; bytes: string }>(
-        'select count(*)::text as count, coalesce(sum(size), 0)::text as bytes from blobs',
       ),
       ctx.pool.query<{ reserved: string }>(
         `select (
@@ -73,17 +70,37 @@ export async function registerSystemRoutes(app: FastifyInstance, ctx: AppContext
       ),
     ]);
 
+    // 物理占用、去重、磁盘水位是全局信息，只给所有者
+    let global: {
+      blobCount: number;
+      blobBytes: number;
+      disk: { freeBytes: number; totalBytes: number; usedPercent: number };
+    } | null = null;
+    if (owner) {
+      const [usage, blobRow] = await Promise.all([
+        ctx.storage.diskUsage(),
+        ctx.pool.query<{ count: string; bytes: string }>(
+          'select count(*)::text as count, coalesce(sum(size), 0)::text as bytes from blobs',
+        ),
+      ]);
+      global = {
+        blobCount: Number(blobRow.rows[0]?.count ?? '0'),
+        blobBytes: Number(blobRow.rows[0]?.bytes ?? '0'),
+        disk: {
+          freeBytes: usage.freeBytes,
+          totalBytes: usage.totalBytes,
+          usedPercent: usage.usedPercent,
+        },
+      };
+    }
+
     return {
       quotaBytes: Number(userRow.rows[0]?.quota_bytes ?? '0'),
       usedBytes: Number(userRow.rows[0]?.used_bytes ?? '0'),
       reservedBytes: Number(reservedRow.rows[0]?.reserved ?? '0'),
-      blobCount: Number(blobRow.rows[0]?.count ?? '0'),
-      blobBytes: Number(blobRow.rows[0]?.bytes ?? '0'),
-      disk: {
-        freeBytes: usage.freeBytes,
-        totalBytes: usage.totalBytes,
-        usedPercent: usage.usedPercent,
-      },
+      blobCount: global?.blobCount ?? null,
+      blobBytes: global?.blobBytes ?? null,
+      disk: global?.disk ?? null,
     };
   });
 

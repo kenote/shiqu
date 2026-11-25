@@ -839,7 +839,11 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
 
       <Section
         title="存储配额"
-        hint="逻辑用量按文件大小累计（同一内容存多份也各算一次）；物理占用是去重后 blob 的真实体积。"
+        hint={
+          me.isOwner
+            ? '逻辑用量按文件大小累计（同一内容存多份也各算一次）；物理占用是去重后 blob 的真实体积。'
+            : '逻辑用量按文件大小累计；物理占用、去重和磁盘水位由系统所有者查看。'
+        }
       >
         {storage === null && <p className="text-xs text-slate-500">读取中…</p>}
         {storage && (
@@ -862,50 +866,54 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
               </div>
             </div>
 
-            <div className="grid gap-2 text-[11px] sm:grid-cols-2">
-              <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
-                <span className="text-slate-500">物理占用（去重后）</span>
-                <span className="font-mono text-slate-700 dark:text-slate-200">
-                  {formatBytes(storage.blobBytes)}
-                </span>
-              </div>
-              <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
-                <span className="text-slate-500">文件块数量</span>
-                <span className="font-mono text-slate-700 dark:text-slate-200">{storage.blobCount}</span>
-              </div>
-              <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
-                <span className="text-slate-500">去重节省</span>
-                <span className="font-mono text-emerald-600 dark:text-emerald-300">
-                  {formatBytes(Math.max(0, storage.usedBytes - storage.blobBytes))}
-                </span>
-              </div>
-              <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
-                <span className="text-slate-500">磁盘可用</span>
-                <span className="font-mono text-slate-700 dark:text-slate-200">
-                  {formatBytes(storage.disk.freeBytes)} / {formatBytes(storage.disk.totalBytes)}
-                </span>
-              </div>
-            </div>
+            {me.isOwner && storage.blobBytes !== null && storage.blobCount !== null && storage.disk !== null && (
+              <>
+                <div className="grid gap-2 text-[11px] sm:grid-cols-2">
+                  <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
+                    <span className="text-slate-500">物理占用（去重后）</span>
+                    <span className="font-mono text-slate-700 dark:text-slate-200">
+                      {formatBytes(storage.blobBytes)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
+                    <span className="text-slate-500">文件块数量</span>
+                    <span className="font-mono text-slate-700 dark:text-slate-200">{storage.blobCount}</span>
+                  </div>
+                  <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
+                    <span className="text-slate-500">去重节省</span>
+                    <span className="font-mono text-emerald-600 dark:text-emerald-300">
+                      {formatBytes(Math.max(0, storage.usedBytes - storage.blobBytes))}
+                    </span>
+                  </div>
+                  <div className="flex justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
+                    <span className="text-slate-500">磁盘可用</span>
+                    <span className="font-mono text-slate-700 dark:text-slate-200">
+                      {formatBytes(storage.disk.freeBytes)} / {formatBytes(storage.disk.totalBytes)}
+                    </span>
+                  </div>
+                </div>
 
-            <div>
-              <div className="mb-1.5 flex items-baseline justify-between text-[11px] text-slate-500">
-                <span>存储卷水位</span>
-                <span>{storage.disk.usedPercent}%</span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
-                <div
-                  className={`h-full rounded-full ${
-                    storage.disk.usedPercent >= 95
-                      ? 'bg-rose-500'
-                      : storage.disk.usedPercent >= 85
-                        ? 'bg-amber-500'
-                        : 'bg-emerald-500'
-                  }`}
-                  style={{ width: `${Math.min(100, storage.disk.usedPercent)}%` }}
-                />
-              </div>
-              <p className="mt-1.5 text-[11px] text-slate-500">85% 告警、95% 拒绝新写入。</p>
-            </div>
+                <div>
+                  <div className="mb-1.5 flex items-baseline justify-between text-[11px] text-slate-500">
+                    <span>存储卷水位</span>
+                    <span>{storage.disk.usedPercent}%</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                    <div
+                      className={`h-full rounded-full ${
+                        storage.disk.usedPercent >= 95
+                          ? 'bg-rose-500'
+                          : storage.disk.usedPercent >= 85
+                            ? 'bg-amber-500'
+                            : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${Math.min(100, storage.disk.usedPercent)}%` }}
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-500">85% 告警、95% 拒绝新写入。</p>
+                </div>
+              </>
+            )}
 
             {me.isOwner && (
             <div className="border-t border-slate-200 pt-3 dark:border-white/10">
