@@ -15,14 +15,22 @@ export async function countUsers(pool: Pool): Promise<number> {
 export async function findUserByEmail(
   pool: Pool,
   email: string,
-): Promise<{ id: string; email: string; passwordHash: string; quotaBytes: number; usedBytes: number } | null> {
+): Promise<{
+  id: string;
+  email: string;
+  passwordHash: string;
+  quotaBytes: number;
+  usedBytes: number;
+  disabledAt: Date | null;
+} | null> {
   const { rows } = await pool.query<{
     id: string;
     email: string;
     password_hash: string;
     quota_bytes: string;
     used_bytes: string;
-  }>('select id, email, password_hash, quota_bytes, used_bytes from users where lower(email) = lower($1)', [
+    disabled_at: Date | null;
+  }>('select id, email, password_hash, quota_bytes, used_bytes, disabled_at from users where lower(email) = lower($1)', [
     email,
   ]);
   const row = rows[0];
@@ -33,6 +41,7 @@ export async function findUserByEmail(
     passwordHash: row.password_hash,
     quotaBytes: Number(row.quota_bytes),
     usedBytes: Number(row.used_bytes),
+    disabledAt: row.disabled_at,
   };
 }
 
@@ -40,14 +49,22 @@ export async function findUserByEmail(
 export async function findUserById(
   pool: Pool,
   id: string,
-): Promise<{ id: string; email: string; passwordHash: string; quotaBytes: number; usedBytes: number } | null> {
+): Promise<{
+  id: string;
+  email: string;
+  passwordHash: string;
+  quotaBytes: number;
+  usedBytes: number;
+  disabledAt: Date | null;
+} | null> {
   const { rows } = await pool.query<{
     id: string;
     email: string;
     password_hash: string;
     quota_bytes: string;
     used_bytes: string;
-  }>('select id, email, password_hash, quota_bytes, used_bytes from users where id = $1', [id]);
+    disabled_at: Date | null;
+  }>('select id, email, password_hash, quota_bytes, used_bytes, disabled_at from users where id = $1', [id]);
   const row = rows[0];
   if (!row) return null;
   return {
@@ -56,6 +73,7 @@ export async function findUserById(
     passwordHash: row.password_hash,
     quotaBytes: Number(row.quota_bytes),
     usedBytes: Number(row.used_bytes),
+    disabledAt: row.disabled_at,
   };
 }
 

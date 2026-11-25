@@ -92,7 +92,7 @@ export async function verifyAppPassword(
   secret: string,
 ): Promise<BasicVerifiedUser | null> {
   const user = await pool.query<{ id: string; email: string; quota_bytes: string; used_bytes: string }>(
-    'select id, email, quota_bytes, used_bytes from users where lower(email) = lower($1)',
+    'select id, email, quota_bytes, used_bytes from users where lower(email) = lower($1) and disabled_at is null',
     [email],
   );
   const row = user.rows[0];

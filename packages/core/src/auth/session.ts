@@ -40,6 +40,7 @@ export async function findSessionUser(pool: Pool, token: string): Promise<Sessio
     `update sessions s
         set last_seen_at = now()
       where s.token_sha256 = $1 and s.expires_at > now()
+        and exists (select 1 from users u where u.id = s.user_id and u.disabled_at is null)
       returning s.user_id as id,
                 (select email from users u where u.id = s.user_id) as email,
                 (select quota_bytes from users u where u.id = s.user_id) as quota_bytes,

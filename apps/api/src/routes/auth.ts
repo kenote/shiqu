@@ -165,6 +165,10 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
       throw new ApiError(401, 'invalid_credentials', '邮箱或密码错误');
     }
 
+    if (user.disabledAt) {
+      throw new ApiError(403, 'account_disabled', '账号已被禁用，请联系管理员');
+    }
+
     failures.delete(key);
     void writeAudit(ctx.pool, {
       userId: user.id,
@@ -502,6 +506,9 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
 
     const account = await findUserById(ctx.pool, passkey.userId);
     if (!account) throw new ApiError(401, 'passkey_failed', '通行密钥验证失败');
+    if (account.disabledAt) {
+      throw new ApiError(403, 'account_disabled', '账号已被禁用，请联系管理员');
+    }
 
     void writeAudit(ctx.pool, {
       userId: account.id,

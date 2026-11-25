@@ -2,6 +2,7 @@ import { startRegistration } from '@simplewebauthn/browser';
 import { useCallback, useEffect, useState } from 'react';
 import {
   api,
+  type AdminUser,
   type AppPassword,
   type AuditItem,
   type CookieStatus,
@@ -13,9 +14,18 @@ import { browserSupportsWebAuthn, passkeyErrorMessage } from '../lib/passkey.js'
 import { PASSWORD_STRENGTH_LABELS, passwordProblem, passwordStrength } from '../lib/password.js';
 import { formatBytes, formatDate } from '../lib/upload.js';
 import ConfirmModal from './ConfirmModal.js';
+import PromptModal from './PromptModal.js';
 import ThemeSwitcher from './ThemeSwitcher.js';
 
+const GB = 1024 ** 3;
+
 const ACTION_LABELS: Record<string, string> = {
+  user_create: '创建用户',
+  user_disable: '禁用用户',
+  user_enable: '启用用户',
+  user_delete: '删除用户',
+  user_quota_change: '调整用户配额',
+  user_password_reset: '重置用户密码',
   login: '登录',
   login_failed: '登录失败',
   passkey_login: '通行密钥登录',
@@ -131,6 +141,13 @@ function PasswordField({
 
 export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) {
   const [passwords, setPasswords] = useState<AppPassword[] | null>(null);
+  const [users, setUsers] = useState<AdminUser[] | null>(null);
+  const [userMsg, setUserMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [newUser, setNewUser] = useState({ email: '', password: '', quotaGb: '' });
+  const [userBusy, setUserBusy] = useState(false);
+  const [userAction, setUserAction] = useState<
+    { kind: 'quota' | 'password' | 'toggle' | 'delete'; user: AdminUser } | null
+  >(null);
   const [passkeys, setPasskeys] = useState<PasskeyItem[] | null>(null);
   const [passkeyName, setPasskeyName] = useState('');
   const [passkeyBusy, setPasskeyBusy] = useState(false);
@@ -183,6 +200,41 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const loadUsers = useCallback(async () => {
+    if (!me.isOwner) return;
+    try {
+      setUsers((await api.adminListUsers()).items);
+    } catch (err) {
+      setUserMsg({ ok: false, text: err instanceof Error ? err.message : '读取用户列表失败' });
+    }
+  }, [me.isOwner]);
+
+  useEffect(() => {
+    void loadUsers();
+  }, [loadUsers]);
+
+  const createUser = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!newUser.email.trim() || !newUser.password) return;
+    setUserBusy(true);
+    setUserMsg(null);
+    try {
+      const quota = newUser.quotaGb.trim() ? Math.round(Number(newUser.quotaGb) * GB) : undefined;
+      await api.adminCreateUser({
+        email: newUser.email.trim(),
+        password: newUser.password,
+        quotaBytes: quota,
+      });
+      setNewUser({ email: '', password: '', quotaGb: '' });
+      setUserMsg({ ok: true, text: '用户已创建' });
+      await loadUsers();
+    } catch (err) {
+      setUserMsg({ ok: false, text: err instanceof Error ? err.message : '创建失败' });
+    } finally {
+      setUserBusy(false);
+    }
+  };
 
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -547,6 +599,131 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
         </ul>
       </Section>
 
+      {me.isOwner && (
+        <Section
+          title="用户管理"
+          hint="仅系统所有者可见。禁用会踢下线并撤销该用户的分享；删除会彻底清理文件、分享、密钥与临时文件。"
+        >
+          <form onSubmit={createUser} className="grid gap-2 sm:grid-cols-[1.4fr_1.2fr_0.7fr_auto]">
+            <label className="block">
+              <span className="text-[11px] text-slate-500">邮箱</span>
+              <input
+                type="email"
+                required
+                value={newUser.email}
+                onChange={(event) => setNewUser((current) => ({ ...current, email: event.target.value }))}
+                placeholder="user@example.com"
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] text-slate-500">初始密码</span>
+              <input
+                type="password"
+                required
+                value={newUser.password}
+                onChange={(event) => setNewUser((current) => ({ ...current, password: event.target.value }))}
+                placeholder="≥8 位，字母+数字"
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] text-slate-500">配额 GB（可选）</span>
+              <input
+                type="number"
+                min={1}
+                step="1"
+                value={newUser.quotaGb}
+                onChange={(event) => setNewUser((current) => ({ ...current, quotaGb: event.target.value }))}
+                placeholder="默认 100"
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={userBusy}
+              className="self-end rounded-lg bg-sky-500 px-4 py-2 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+            >
+              {userBusy ? '创建中…' : '创建用户'}
+            </button>
+          </form>
+
+          {userMsg && (
+            <p
+              className={`mt-2 text-[11px] ${
+                userMsg.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'
+              }`}
+            >
+              {userMsg.text}
+            </p>
+          )}
+
+          <div className="mt-4 divide-y divide-slate-200 dark:divide-white/10">
+            {users === null && <p className="py-3 text-[11px] text-slate-500">读取中…</p>}
+            {users?.map((user) => (
+              <div key={user.id} className="flex flex-wrap items-center gap-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-1.5 text-sm text-slate-800 dark:text-slate-200">
+                    <span className="truncate">{user.email}</span>
+                    {user.isOwner && (
+                      <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-600 dark:text-sky-300">
+                        所有者
+                      </span>
+                    )}
+                    {user.disabled && (
+                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] text-rose-600 dark:text-rose-300">
+                        已禁用
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {formatBytes(user.usedBytes)} / {formatBytes(user.quotaBytes)}
+                    {user.lastLoginAt ? ` · 最近登录 ${formatDate(user.lastLoginAt)}` : ' · 从未登录'}
+                    {user.shareCount > 0 ? ` · 分享 ${user.shareCount}` : ''}
+                  </p>
+                </div>
+
+                {!user.isOwner && (
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setUserAction({ kind: 'quota', user })}
+                      className="rounded border border-slate-200 px-2 py-0.5 text-[11px] text-slate-700 hover:bg-slate-900/5 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+                    >
+                      配额
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUserAction({ kind: 'password', user })}
+                      className="rounded border border-slate-200 px-2 py-0.5 text-[11px] text-slate-700 hover:bg-slate-900/5 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+                    >
+                      重置密码
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUserAction({ kind: 'toggle', user })}
+                      className="rounded border border-amber-500/30 px-2 py-0.5 text-[11px] text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
+                    >
+                      {user.disabled ? '启用' : '禁用'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUserAction({ kind: 'delete', user })}
+                      className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
+                    >
+                      删除
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {users && users.length === 0 && (
+              <p className="py-3 text-[11px] text-slate-500">还没有用户。</p>
+            )}
+          </div>
+        </Section>
+      )}
+
       <Section
         title="存储配额"
         hint="逻辑用量按文件大小累计（同一内容存多份也各算一次）；物理占用是去重后 blob 的真实体积。"
@@ -910,6 +1087,74 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
           </p>
         )}
       </Section>
+
+      {userAction && (userAction.kind === 'quota' || userAction.kind === 'password') && (
+        <PromptModal
+          title={userAction.kind === 'quota' ? '调整用户配额' : '重置用户密码'}
+          label={
+            userAction.kind === 'quota'
+              ? `新配额（GB）— ${userAction.user.email}`
+              : `新密码 — ${userAction.user.email}`
+          }
+          initial={userAction.kind === 'quota' ? String(Math.round(userAction.user.quotaBytes / GB)) : ''}
+          submitText={userAction.kind === 'quota' ? '保存' : '重置'}
+          onSubmit={async (value) => {
+            if (userAction.kind === 'quota') {
+              const gb = Number(value);
+              if (!Number.isFinite(gb) || gb < 1) throw new Error('至少 1GB');
+              await api.adminUpdateUser(userAction.user.id, { quotaBytes: Math.round(gb * GB) });
+              setUserMsg({ ok: true, text: `${userAction.user.email} 的配额已更新` });
+            } else {
+              await api.adminUpdateUser(userAction.user.id, { password: value });
+              setUserMsg({ ok: true, text: `${userAction.user.email} 的密码已重置，其他会话已失效` });
+            }
+            await loadUsers();
+          }}
+          onClose={() => setUserAction(null)}
+        />
+      )}
+
+      {userAction && (userAction.kind === 'toggle' || userAction.kind === 'delete') && (
+        <ConfirmModal
+          title={userAction.kind === 'delete' ? '删除用户' : userAction.user.disabled ? '启用用户' : '禁用用户'}
+          confirmText={userAction.kind === 'delete' ? '删除' : userAction.user.disabled ? '启用' : '禁用'}
+          tone={userAction.kind === 'delete' ? 'danger' : 'warning'}
+          message={
+            userAction.kind === 'delete' ? (
+              <>
+                「{userAction.user.email}」及其全部文件（{formatBytes(userAction.user.usedBytes)}）、分享、通行密钥、
+                应用密码会被永久删除，无法恢复。该用户有进行中的下载任务时会被拒绝。
+              </>
+            ) : userAction.user.disabled ? (
+              <>启用后该账号可以重新登录；禁用时撤销的分享不会自动恢复。</>
+            ) : (
+              <>
+                禁用后「{userAction.user.email}」无法登录 / WebDAV，现有会话会被踢下线，
+                进行中的分享会被撤销。文件会保留。
+              </>
+            )
+          }
+          onConfirm={async () => {
+            if (userAction.kind === 'delete') {
+              const result = await api.adminDeleteUser(userAction.user.id);
+              setUserMsg({
+                ok: true,
+                text: `已删除 ${userAction.user.email}（${result.removedNodes} 个节点，释放 ${formatBytes(result.freedBytes)}）`,
+              });
+            } else {
+              await api.adminUpdateUser(userAction.user.id, { disabled: !userAction.user.disabled });
+              setUserMsg({
+                ok: true,
+                text: `${userAction.user.email} 已${userAction.user.disabled ? '启用' : '禁用'}`,
+              });
+            }
+            await loadUsers();
+            const overview = await api.storageOverview().catch(() => null);
+            setStorage(overview);
+          }}
+          onClose={() => setUserAction(null)}
+        />
+      )}
 
       {restartConfirmOpen && (
         <ConfirmModal

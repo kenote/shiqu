@@ -46,6 +46,13 @@ export {
 } from './services/nodes.js';
 export { validateName, InvalidNameError } from './services/names.js';
 export { uniqueName } from './services/naming.js';
+
+export {
+  deleteUserData,
+  UserDataError,
+  type DeleteUserResult,
+  type UserDataErrorCode,
+} from './services/user-data.js';
 export {
   ensurePrivateRoot,
   isInPrivateTree,

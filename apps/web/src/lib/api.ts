@@ -43,6 +43,18 @@ export interface Quota {
   reservedBytes: number;
 }
 
+export interface AdminUser {
+  id: string;
+  email: string;
+  isOwner: boolean;
+  disabled: boolean;
+  quotaBytes: number;
+  usedBytes: number;
+  createdAt: string;
+  lastLoginAt: string | null;
+  shareCount: number;
+}
+
 export interface PasskeyItem {
   id: string;
   name: string;
@@ -276,6 +288,29 @@ export const api = {
     request<null>(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   privateRoot: () => request<{ id: string; name: string; path: string }>('/api/v1/private/root'),
+
+  adminListUsers: () => request<{ items: AdminUser[] }>('/api/v1/admin/users'),
+
+  adminCreateUser: (input: { email: string; password: string; quotaBytes?: number }) =>
+    request<{ user: { id: string; email: string } }>('/api/v1/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  adminUpdateUser: (
+    id: string,
+    patch: { quotaBytes?: number; disabled?: boolean; password?: string },
+  ) =>
+    request<{ ok: boolean }>(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  adminDeleteUser: (id: string) =>
+    request<{ removedNodes: number; freedBytes: number; removedBlobs: number }>(
+      `/api/v1/admin/users/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
 
   listTrash: () => request<{ items: TrashItem[] }>('/api/v1/trash'),
 
