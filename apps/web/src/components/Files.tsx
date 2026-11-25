@@ -244,14 +244,6 @@ export default function Files({
     });
   };
 
-  const selectNode = (node: NodeDto, event: React.MouseEvent) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey) {
-      toggle(node.id);
-      return;
-    }
-    setSelected(new Set([node.id]));
-  };
-
   const openNode = (node: NodeDto) => {
     if (node.isDir) {
       setFolderId(node.id);
@@ -507,7 +499,6 @@ export default function Files({
                   items={filtered}
                   mode={mode}
                   selected={selected}
-                  onSelect={selectNode}
                   onToggle={toggle}
                   onToggleAll={(checked) =>
                     setSelected(checked ? new Set(filtered.map((node) => node.id)) : new Set())

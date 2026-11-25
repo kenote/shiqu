@@ -36,7 +36,6 @@ export default function FileBrowser({
   items,
   mode,
   selected,
-  onSelect,
   onToggle,
   onToggleAll,
   onOpen,
@@ -45,7 +44,6 @@ export default function FileBrowser({
   items: NodeDto[];
   mode: 'list' | 'grid';
   selected: ReadonlySet<string>;
-  onSelect: (node: NodeDto, event: React.MouseEvent) => void;
   onToggle: (id: string) => void;
   onToggleAll: (checked: boolean) => void;
   onOpen: (node: NodeDto) => void;
@@ -59,11 +57,9 @@ export default function FileBrowser({
         {items.map((node) => (
           <div
             key={node.id}
-            onClick={(event) => onSelect(node, event)}
-            onDoubleClick={() => onOpen(node)}
+            onClick={() => onOpen(node)}
             onContextMenu={(event) => {
               event.preventDefault();
-              onSelect(node, event);
               onMenu(node, event.clientX, event.clientY);
             }}
             className={`group relative flex cursor-default flex-col items-center gap-2 rounded-xl border p-4 text-center transition ${
@@ -112,11 +108,9 @@ export default function FileBrowser({
       {items.map((node) => (
         <div
           key={node.id}
-          onClick={(event) => onSelect(node, event)}
-          onDoubleClick={() => onOpen(node)}
+          onClick={() => onOpen(node)}
           onContextMenu={(event) => {
             event.preventDefault();
-            onSelect(node, event);
             onMenu(node, event.clientX, event.clientY);
           }}
           className={`group flex cursor-default items-center gap-3 rounded-lg px-2 py-2 text-sm transition ${
