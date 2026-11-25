@@ -617,6 +617,7 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
               <p className="mt-1.5 text-[11px] text-slate-500">85% 告警、95% 拒绝新写入。</p>
             </div>
 
+            {me.isOwner && (
             <div className="border-t border-slate-200 pt-3 dark:border-white/10">
               <div className="flex flex-wrap items-end gap-2">
                 <label className="block">
@@ -683,6 +684,13 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
                 </p>
               )}
             </div>
+            )}
+
+            {!me.isOwner && (
+              <p className="border-t border-slate-200 pt-3 text-[11px] text-slate-500 dark:border-white/10">
+                配额由系统所有者统一管理，需要调整请联系管理员。
+              </p>
+            )}
           </div>
         )}
       </Section>
@@ -846,31 +854,36 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
               <div key={key} className="flex items-center gap-3 py-2">
                 <span className="w-20 shrink-0 text-sm text-slate-800 dark:text-slate-200">{name}</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-500">{version}</span>
-                <button
-                  type="button"
-                  disabled={upgrading !== null}
-                  onClick={() => {
-                    setUpgrading(key);
-                    setUpgradeNote(null);
-                    void api
-                      .upgradeTool(key)
-                      .then(async (result) => {
-                        setUpgradeNote(
-                          `${result.tool}：${result.before} → ${result.after}` +
-                            (result.restartRequired ? '（重启 downloader 容器后生效）' : '（已生效）'),
-                        );
-                        setTools(await api.toolVersions().catch(() => tools));
-                      })
-                      .catch((err: Error) => setUpgradeNote(`升级失败：${err.message}`))
-                      .finally(() => setUpgrading(null));
-                  }}
-                  className="shrink-0 rounded border border-slate-200 dark:border-white/10 px-2.5 py-1 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5 disabled:opacity-50"
-                >
-                  {upgrading === key ? '升级中…' : '升级'}
-                </button>
+                {me.isOwner && (
+                  <button
+                    type="button"
+                    disabled={upgrading !== null}
+                    onClick={() => {
+                      setUpgrading(key);
+                      setUpgradeNote(null);
+                      void api
+                        .upgradeTool(key)
+                        .then(async (result) => {
+                          setUpgradeNote(
+                            `${result.tool}：${result.before} → ${result.after}` +
+                              (result.restartRequired ? '（重启 downloader 容器后生效）' : '（已生效）'),
+                          );
+                          setTools(await api.toolVersions().catch(() => tools));
+                        })
+                        .catch((err: Error) => setUpgradeNote(`升级失败：${err.message}`))
+                        .finally(() => setUpgrading(null));
+                    }}
+                    className="shrink-0 rounded border border-slate-200 dark:border-white/10 px-2.5 py-1 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5 disabled:opacity-50"
+                  >
+                    {upgrading === key ? '升级中…' : '升级'}
+                  </button>
+                )}
               </div>
             ))}
           </div>
+        )}
+        {!me.isOwner && (
+          <p className="mt-2 text-[11px] text-slate-500">工具升级仅系统所有者可操作。</p>
         )}
         {upgrading && <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-300">升级可能要几分钟，别关页面。</p>}
         {upgradeNote && <p className="mt-2 text-[11px] text-emerald-600 dark:text-emerald-300">{upgradeNote}</p>}

@@ -12,6 +12,9 @@ export async function registerSystemRoutes(app: FastifyInstance, ctx: AppContext
 
   app.patch('/api/v1/system/quota', async (request) => {
     const user = requireUser(request);
+    if (!(await isOwner(ctx.pool, user.id))) {
+      throw new ApiError(403, 'forbidden', '只有系统所有者可以调整配额');
+    }
     const body = request.body as { quotaBytes?: unknown } | undefined;
     const quotaBytes = Number(body?.quotaBytes);
 
@@ -116,6 +119,9 @@ export async function registerSystemRoutes(app: FastifyInstance, ctx: AppContext
 
   app.post('/api/v1/system/tools/upgrade', async (request) => {
     const user = requireUser(request);
+    if (!(await isOwner(ctx.pool, user.id))) {
+      throw new ApiError(403, 'forbidden', '只有系统所有者可以升级下载器工具');
+    }
     const body = request.body as { tool?: unknown } | undefined;
     const tool = typeof body?.tool === 'string' ? body.tool : '';
     if (!TOOLS.has(tool)) throw new ApiError(400, 'bad_request', 'tool 只能是 ytdlp / aria2 / ffmpeg');
