@@ -85,7 +85,7 @@ export async function createUser(pool: Pool, input: NewUser): Promise<{ id: stri
     await client.query('begin');
     const { rows } = await client.query<{ id: string }>(
       `insert into users (email, password_hash, quota_bytes)
-       values ($1, $2, coalesce($3, 107374182400))
+       values ($1, $2, coalesce($3, 53687091200))
        returning id`,
       [input.email, passwordHash, input.quotaBytes ?? null],
     );

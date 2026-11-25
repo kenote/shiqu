@@ -154,7 +154,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     trustProxy: env.TRUST_PROXY === 'true',
     cookieSecure: env.COOKIE_SECURE === 'true',
     cookieSecret: env.COOKIE_SECRET?.trim() || env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',
-    defaultQuotaBytes: readInt(env, 'DEFAULT_QUOTA_BYTES', 100 * 1024 ** 3, {
+    defaultQuotaBytes: readInt(env, 'DEFAULT_QUOTA_BYTES', 50 * 1024 ** 3, {
       min: 1024 ** 2,
       max: Number.MAX_SAFE_INTEGER,
     }),

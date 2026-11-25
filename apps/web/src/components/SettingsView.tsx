@@ -635,7 +635,7 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
                 step="1"
                 value={newUser.quotaGb}
                 onChange={(event) => setNewUser((current) => ({ ...current, quotaGb: event.target.value }))}
-                placeholder="默认 100"
+                placeholder="默认 50"
                 className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
               />
             </label>
