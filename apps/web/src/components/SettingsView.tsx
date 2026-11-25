@@ -2,6 +2,7 @@ import { startRegistration } from '@simplewebauthn/browser';
 import { useCallback, useEffect, useState } from 'react';
 import {
   api,
+  type AdminInvite,
   type AdminUser,
   type AppPassword,
   type AuditItem,
@@ -14,12 +15,16 @@ import { browserSupportsWebAuthn, passkeyErrorMessage } from '../lib/passkey.js'
 import { PASSWORD_STRENGTH_LABELS, passwordProblem, passwordStrength } from '../lib/password.js';
 import { formatBytes, formatDate } from '../lib/upload.js';
 import ConfirmModal from './ConfirmModal.js';
+import Modal from './Modal.js';
 import PromptModal from './PromptModal.js';
 import ThemeSwitcher from './ThemeSwitcher.js';
 
 const GB = 1024 ** 3;
 
 const ACTION_LABELS: Record<string, string> = {
+  register: '注册',
+  invite_create: '生成邀请',
+  invite_revoke: '撤销邀请',
   user_create: '创建用户',
   user_disable: '禁用用户',
   user_enable: '启用用户',
@@ -142,6 +147,12 @@ function PasswordField({
 export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) {
   const [passwords, setPasswords] = useState<AppPassword[] | null>(null);
   const [users, setUsers] = useState<AdminUser[] | null>(null);
+  const [invites, setInvites] = useState<AdminInvite[] | null>(null);
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteMsg, setInviteMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [inviteToRevoke, setInviteToRevoke] = useState<AdminInvite | null>(null);
   const [userMsg, setUserMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [newUser, setNewUser] = useState({ email: '', password: '', quotaGb: '' });
   const [userBusy, setUserBusy] = useState(false);
@@ -213,6 +224,35 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   useEffect(() => {
     void loadUsers();
   }, [loadUsers]);
+
+  const loadInvites = useCallback(async () => {
+    if (!me.isOwner) return;
+    try {
+      setInvites((await api.adminListInvites()).items);
+    } catch (err) {
+      setInviteMsg({ ok: false, text: err instanceof Error ? err.message : '读取邀请列表失败' });
+    }
+  }, [me.isOwner]);
+
+  useEffect(() => {
+    void loadInvites();
+  }, [loadInvites]);
+
+  const createInvite = async () => {
+    setInviteBusy(true);
+    setInviteMsg(null);
+    try {
+      const result = await api.adminCreateInvite({});
+      setInviteLink(`${window.location.origin}/join/${result.token}`);
+      setInviteCopied(false);
+      setInviteMsg({ ok: true, text: '邀请链接已生成' });
+      await loadInvites();
+    } catch (err) {
+      setInviteMsg({ ok: false, text: err instanceof Error ? err.message : '生成失败' });
+    } finally {
+      setInviteBusy(false);
+    }
+  };
 
   const createUser = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -721,6 +761,77 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
               <p className="py-3 text-[11px] text-slate-500">还没有用户。</p>
             )}
           </div>
+
+          <div className="mt-5 border-t border-slate-200 pt-4 dark:border-white/10">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="text-sm text-slate-800 dark:text-slate-200">邀请注册</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  生成链接发给对方，对方打开后填邮箱和密码即可注册。默认 50GB、7 天有效、1 人使用。
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={inviteBusy}
+                onClick={() => void createInvite()}
+                className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+              >
+                {inviteBusy ? '生成中…' : '生成邀请链接'}
+              </button>
+            </div>
+
+            {inviteMsg && (
+              <p
+                className={`mt-2 text-[11px] ${
+                  inviteMsg.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'
+                }`}
+              >
+                {inviteMsg.text}
+              </p>
+            )}
+
+            <div className="mt-2 divide-y divide-slate-200 dark:divide-white/10">
+              {invites === null && <p className="py-2 text-[11px] text-slate-500">读取中…</p>}
+              {invites?.map((invite) => {
+                const statusLabel = {
+                  active: '有效',
+                  expired: '已过期',
+                  used: '已用完',
+                  revoked: '已撤销',
+                }[invite.status];
+                return (
+                  <div key={invite.id} className="flex flex-wrap items-center gap-2 py-2 text-[11px]">
+                    <span className="text-slate-600 dark:text-slate-400">
+                      {formatDate(invite.createdAt)} 创建 · {invite.usedCount}/{invite.maxUses} 人 · 至{' '}
+                      {formatDate(invite.expiresAt)} · {formatBytes(invite.quotaBytes)}
+                    </span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] ${
+                        invite.status === 'active'
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                          : 'bg-slate-500/15 text-slate-500'
+                      }`}
+                    >
+                      {statusLabel}
+                    </span>
+                    <span className="flex-1" />
+                    {invite.status === 'active' && (
+                      <button
+                        type="button"
+                        onClick={() => setInviteToRevoke(invite)}
+                        className="rounded border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
+                      >
+                        撤销
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              {invites && invites.length === 0 && (
+                <p className="py-2 text-[11px] text-slate-500">还没有生成邀请链接。</p>
+              )}
+            </div>
+          </div>
         </Section>
       )}
 
@@ -1153,6 +1264,53 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
             setStorage(overview);
           }}
           onClose={() => setUserAction(null)}
+        />
+      )}
+
+      {inviteLink && (
+        <Modal title="邀请链接" onClose={() => setInviteLink(null)}>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            链接只显示这一次，关闭后如需再发请重新生成。对方注册后会自动登录。
+          </p>
+          <div className="mt-3 flex items-center gap-2">
+            <input
+              readOnly
+              value={inviteLink}
+              onFocus={(event) => event.currentTarget.select()}
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 outline-none dark:border-white/10 dark:bg-ink-950 dark:text-slate-200"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(inviteLink).then(() => {
+                  setInviteCopied(true);
+                  window.setTimeout(() => setInviteCopied(false), 1500);
+                });
+              }}
+              className="shrink-0 rounded-lg bg-sky-500 px-3 py-2 text-xs font-medium text-slate-950 hover:bg-sky-400"
+            >
+              {inviteCopied ? '已复制' : '复制'}
+            </button>
+          </div>
+          <p className="mt-3 text-[11px] text-slate-500">
+            默认配额 {formatBytes(invites?.[0]?.quotaBytes ?? 50 * GB)}，7 天内有效，1 人使用。
+          </p>
+        </Modal>
+      )}
+
+      {inviteToRevoke && (
+        <ConfirmModal
+          title="撤销邀请"
+          confirmText="撤销"
+          tone="warning"
+          message={<>撤销后这个邀请链接立即失效，已经注册的用户不受影响。</>}
+          onConfirm={async () => {
+            await api.adminRevokeInvite(inviteToRevoke.id);
+            setInviteToRevoke(null);
+            setInviteMsg({ ok: true, text: '邀请已撤销' });
+            await loadInvites();
+          }}
+          onClose={() => setInviteToRevoke(null)}
         />
       )}
 

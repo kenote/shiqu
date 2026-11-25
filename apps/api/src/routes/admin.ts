@@ -1,13 +1,17 @@
 import {
+  createInvite,
   createUser,
   deleteUserData,
   findUserByEmail,
   findUserById,
   isOwner,
+  listInvites,
+  revokeInvite,
   setPassword,
   setQuota,
   UserDataError,
   writeAudit,
+  type InviteRow,
 } from '@shiqu/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ApiError, assertUuid } from '../lib/http.js';
@@ -38,6 +42,25 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
     }
     return user;
   };
+
+  const inviteDto = (invite: InviteRow) => ({
+    id: invite.id,
+    creatorEmail: invite.creatorEmail ?? null,
+    quotaBytes: invite.quotaBytes ?? ctx.config.defaultQuotaBytes,
+    maxUses: invite.maxUses,
+    usedCount: invite.usedCount,
+    expiresAt: invite.expiresAt.toISOString(),
+    revokedAt: invite.revokedAt ? invite.revokedAt.toISOString() : null,
+    createdAt: invite.createdAt.toISOString(),
+    lastUsedAt: invite.lastUsedAt ? invite.lastUsedAt.toISOString() : null,
+    status: invite.revokedAt
+      ? 'revoked'
+      : invite.expiresAt.getTime() <= Date.now()
+        ? 'expired'
+        : invite.usedCount >= invite.maxUses
+          ? 'used'
+          : 'active',
+  });
 
   app.get('/api/v1/admin/users', async (request) => {
     await requireOwner(request);
@@ -183,6 +206,73 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
       });
     }
 
+    return { ok: true };
+  });
+
+
+  app.get('/api/v1/admin/invites', async (request) => {
+    await requireOwner(request);
+    const invites = await listInvites(ctx.pool);
+    return { items: invites.map(inviteDto) };
+  });
+
+  app.post('/api/v1/admin/invites', async (request, reply) => {
+    const owner = await requireOwner(request);
+    const body = request.body as
+      | { quotaBytes?: unknown; maxUses?: unknown; expiresInDays?: unknown }
+      | undefined;
+
+    const maxUses = body?.maxUses === undefined ? 1 : Number(body.maxUses);
+    if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 100) {
+      throw new ApiError(400, 'bad_request', '可注册人数必须是 1–100 的整数');
+    }
+    const expiresInDays = body?.expiresInDays === undefined ? 7 : Number(body.expiresInDays);
+    if (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 30) {
+      throw new ApiError(400, 'bad_request', '有效期必须是 1–30 天');
+    }
+    let quotaBytes: number | null = null;
+    if (body?.quotaBytes !== undefined) {
+      quotaBytes = Number(body.quotaBytes);
+      if (!Number.isSafeInteger(quotaBytes) || quotaBytes < GB) {
+        throw new ApiError(400, 'bad_request', '配额必须是 ≥1GB 的整数');
+      }
+      const usage = await ctx.storage.diskUsage();
+      if (quotaBytes > usage.totalBytes) {
+        throw new ApiError(400, 'too_large', '配额不能超过磁盘总容量');
+      }
+    }
+
+    const { token, invite } = await createInvite(ctx.pool, {
+      createdBy: owner.id,
+      quotaBytes,
+      maxUses,
+      expiresInDays,
+    });
+    void writeAudit(ctx.pool, {
+      userId: owner.id,
+      action: 'invite_create',
+      target: `${maxUses} 人 / ${expiresInDays} 天`,
+      scope: 'admin',
+      ip: request.ip,
+    });
+    reply.code(201);
+    return { token, invite: inviteDto(invite) };
+  });
+
+  app.delete('/api/v1/admin/invites/:id', async (request) => {
+    const owner = await requireOwner(request);
+    const { id } = request.params as { id: string };
+    const inviteId = assertUuid(id, 'id');
+    if (!(await revokeInvite(ctx.pool, inviteId))) {
+      throw new ApiError(404, 'not_found', '邀请不存在或已撤销');
+    }
+    void writeAudit(ctx.pool, {
+      userId: owner.id,
+      action: 'invite_revoke',
+      target: inviteId,
+      scope: 'admin',
+      ip: request.ip,
+    });
     return { ok: true };
   });
 

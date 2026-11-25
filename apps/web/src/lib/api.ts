@@ -43,6 +43,28 @@ export interface Quota {
   reservedBytes: number;
 }
 
+export interface InviteInfo {
+  valid: boolean;
+  expiresAt: string;
+  maxUses: number;
+  usedCount: number;
+  remainingUses: number;
+  quotaBytes: number;
+}
+
+export interface AdminInvite {
+  id: string;
+  creatorEmail: string | null;
+  quotaBytes: number;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: string;
+  revokedAt: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  status: 'active' | 'expired' | 'used' | 'revoked';
+}
+
 export interface AdminUser {
   id: string;
   email: string;
@@ -288,6 +310,26 @@ export const api = {
     request<null>(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   privateRoot: () => request<{ id: string; name: string; path: string }>('/api/v1/private/root'),
+
+  inviteInfo: (token: string) =>
+    request<InviteInfo>(`/api/v1/invites/${encodeURIComponent(token)}`),
+
+  registerWithInvite: (token: string, input: { email: string; password: string }) =>
+    request<{ ok: boolean; user: { id: string; email: string } }>(
+      `/api/v1/invites/${encodeURIComponent(token)}/register`,
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+
+  adminListInvites: () => request<{ items: AdminInvite[] }>('/api/v1/admin/invites'),
+
+  adminCreateInvite: (input: { quotaBytes?: number; maxUses?: number; expiresInDays?: number } = {}) =>
+    request<{ token: string; invite: AdminInvite }>('/api/v1/admin/invites', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  adminRevokeInvite: (id: string) =>
+    request<{ ok: boolean }>(`/api/v1/admin/invites/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   adminListUsers: () => request<{ items: AdminUser[] }>('/api/v1/admin/users'),
 

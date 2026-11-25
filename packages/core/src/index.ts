@@ -48,6 +48,19 @@ export { validateName, InvalidNameError } from './services/names.js';
 export { uniqueName } from './services/naming.js';
 
 export {
+  createInvite,
+  findInviteByToken,
+  consumeInvite,
+  refundInvite,
+  revokeInvite,
+  listInvites,
+  inviteIsUsable,
+  inviteTokenHash,
+  type CreateInviteInput,
+  type InviteRow,
+} from './services/invites.js';
+
+export {
   deleteUserData,
   UserDataError,
   type DeleteUserResult,
