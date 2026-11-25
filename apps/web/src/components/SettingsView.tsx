@@ -682,6 +682,24 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="block">
+            <span className="text-[11px] text-slate-500">短密码（4–8 位数字）</span>
+            <input
+              type={maskPrivatePin ? 'text' : 'password'}
+              inputMode="numeric"
+              maxLength={8}
+              autoComplete={maskPrivatePin ? 'off' : 'new-password'}
+              name="shiqu-private-pin-settings"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-form-type="other"
+              value={privatePin}
+              onChange={(event) => setPrivatePin(event.target.value.replace(/\D/g, ''))}
+              placeholder={privateStatus?.hasPassword ? '输入新的短密码' : '例如 4–8 位数字'}
+              style={maskPrivatePin ? ({ WebkitTextSecurity: 'disc' } as React.CSSProperties) : undefined}
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+            />
+          </label>
+          <label className="block">
             <span className="text-[11px] text-slate-500">邮箱验证码（发送到 {me.email}）</span>
             <div className="mt-1 flex gap-2">
               <input
@@ -703,24 +721,6 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
                 {privateCodeBusy ? '发送中…' : '发送验证码'}
               </button>
             </div>
-          </label>
-          <label className="block">
-            <span className="text-[11px] text-slate-500">短密码（4–8 位数字）</span>
-            <input
-              type={maskPrivatePin ? 'text' : 'password'}
-              inputMode="numeric"
-              maxLength={8}
-              autoComplete={maskPrivatePin ? 'off' : 'new-password'}
-              name="shiqu-private-pin-settings"
-              data-lpignore="true"
-              data-1p-ignore="true"
-              data-form-type="other"
-              value={privatePin}
-              onChange={(event) => setPrivatePin(event.target.value.replace(/\D/g, ''))}
-              placeholder={privateStatus?.hasPassword ? '输入新的短密码' : '例如 4–8 位数字'}
-              style={maskPrivatePin ? ({ WebkitTextSecurity: 'disc' } as React.CSSProperties) : undefined}
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
-            />
           </label>
         </div>
 
