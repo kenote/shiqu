@@ -44,6 +44,8 @@ const ACTION_LABELS: Record<string, string> = {
   share_revoke: '撤销分享',
   app_password_create: '创建应用密码',
   app_password_revoke: '吊销应用密码',
+  password_change: '修改密码',
+  password_reset: '重置密码',
   dav_put: 'WebDAV 上传',
   dav_mkcol: 'WebDAV 新建目录',
   dav_delete: 'WebDAV 删除',

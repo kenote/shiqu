@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Me } from './lib/api.js';
 import Files from './components/Files.js';
+import ForgotPassword from './components/ForgotPassword.js';
 import Login from './components/Login.js';
 import Register from './components/Register.js';
 import SharePage from './components/SharePage.js';
@@ -19,21 +20,25 @@ export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [shareToken] = useState<string | null>(() => shareTokenFromPath());
   const [inviteToken] = useState<string | null>(() => inviteTokenFromPath());
+  const [forgotPath] = useState<boolean>(() => /^\/forgot\/?$/.test(window.location.pathname));
   const handleMeChange = useCallback((next: Me) => setMe(next), []);
 
   useEffect(() => {
-    if (shareToken || inviteToken) return;
+    if (shareToken || inviteToken || forgotPath) return;
     api
       .me()
       .then((result) => setMe(result.user))
       .catch(() => setMe(null));
-  }, [shareToken, inviteToken]);
+  }, [shareToken, inviteToken, forgotPath]);
 
   // 公开分享页不需要登录
   if (shareToken) return <SharePage token={shareToken} />;
 
   // 邀请注册页不需要登录
   if (inviteToken) return <Register token={inviteToken} />;
+
+  // 忘记密码页不需要登录
+  if (forgotPath) return <ForgotPassword />;
 
   if (me === undefined) {
     return (

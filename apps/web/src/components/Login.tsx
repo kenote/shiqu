@@ -102,6 +102,12 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
           >
             {busy ? '登录中…' : '登录'}
           </button>
+
+          <p className="text-center text-[11px]">
+            <a href="/forgot" className="text-slate-500 hover:text-sky-600 hover:underline dark:hover:text-sky-300">
+              忘记密码？
+            </a>
+          </p>
         </form>
 
         {canUsePasskey && (

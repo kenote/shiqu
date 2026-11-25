@@ -246,6 +246,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const api = {
   me: () => request<{ user: Me }>('/api/v1/auth/me'),
 
+  forgotPassword: (email: string) =>
+    request<{ ok: boolean; message: string }>('/api/v1/auth/password/forgot', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+
+  resetPassword: (email: string, code: string, newPassword: string) =>
+    request<{ ok: boolean }>('/api/v1/auth/password/reset', {
+      method: 'POST',
+      body: JSON.stringify({ email, code, newPassword }),
+    }),
+
   login: (email: string, password: string) =>
     request<{ user: Me; expiresAt: string }>('/api/v1/auth/login', {
       method: 'POST',

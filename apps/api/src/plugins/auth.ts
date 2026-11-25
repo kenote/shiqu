@@ -30,6 +30,8 @@ export async function registerAuth(app: FastifyInstance, ctx: AppContext): Promi
     const url = request.raw.url ?? '';
     if (!url.startsWith('/api/v1')) return;
     if (url.startsWith('/api/v1/auth/login')) return;
+    // 忘记密码：未登录也能申请验证码 / 重置
+    if (url === '/api/v1/auth/password/forgot' || url === '/api/v1/auth/password/reset') return;
     // 公开分享：靠 token + 提取码自证，不要求登录
     if (url.startsWith('/api/v1/s/')) return;
     // 邀请注册：靠邀请 token 自证，不要求登录

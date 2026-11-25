@@ -41,6 +41,22 @@ import type { AppContext } from '../server.js';
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_FAILURES = 5;
 const PASSKEY_LIMIT = 10;
+const RESET_WINDOW_MS = 10 * 60 * 1000;
+const MAX_RESET_ATTEMPTS = 10;
+const resetAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function guardReset(ip: string): void {
+  const now = Date.now();
+  const record = resetAttempts.get(ip);
+  if (!record || record.resetAt < now) {
+    resetAttempts.set(ip, { count: 1, resetAt: now + RESET_WINDOW_MS });
+    return;
+  }
+  if (record.count >= MAX_RESET_ATTEMPTS) {
+    throw new ApiError(429, 'too_many_attempts', '尝试次数过多，请稍后再试');
+  }
+  record.count += 1;
+}
 
 /** WebAuthn 的 RP ID / origin：默认按访问域名推导，反代多域名时才需要显式配置 */
 function webAuthnContext(request: FastifyRequest, ctx: AppContext): { rpID: string; origin: string } {
@@ -179,6 +195,85 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     });
 
     return startSession(request, reply, user);
+  });
+
+
+  // 忘记密码：未登录也能用。无论邮箱是否存在都返回同一句话，避免枚举账号。
+  app.post('/api/v1/auth/password/forgot', async (request) => {
+    guardReset(request.ip);
+    const body = request.body as { email?: unknown } | undefined;
+    const email = typeof body?.email === 'string' ? body.email.trim() : '';
+    if (!email || email.length > 254) {
+      throw new ApiError(400, 'bad_email', '请输入邮箱');
+    }
+    if (!mailer.configured) {
+      throw new ApiError(503, 'smtp_not_configured', '邮件服务未配置，请联系管理员重置密码');
+    }
+
+    const user = await findUserByEmail(ctx.pool, email);
+    if (user && !user.disabledAt) {
+      try {
+        const code = await issueCode(ctx.pool, user.id, 'password_reset', user.email);
+        await mailer.send(
+          user.email,
+          '石渠：重置登录密码',
+          `你的重置密码验证码是 ${code}，10 分钟内有效。\n如果不是你本人操作，请忽略这封邮件。`,
+        );
+      } catch (err) {
+        if (err instanceof CodeError) throw new ApiError(429, err.code, err.message);
+        request.log.error({ err }, '发送重置密码验证码失败');
+        throw new ApiError(502, 'mail_failed', '验证码发送失败，请稍后再试');
+      }
+    }
+
+    return { ok: true, message: '如果这个邮箱已注册，验证码会在几分钟内送达' };
+  });
+
+  app.post('/api/v1/auth/password/reset', async (request) => {
+    guardReset(request.ip);
+    const body = request.body as
+      | { email?: unknown; code?: unknown; newPassword?: unknown }
+      | undefined;
+    const email = typeof body?.email === 'string' ? body.email.trim() : '';
+    const code = typeof body?.code === 'string' ? body.code.trim() : '';
+    const newPassword = typeof body?.newPassword === 'string' ? body.newPassword : '';
+
+    if (!email || !code) {
+      throw new ApiError(400, 'bad_request', '邮箱和验证码都必填');
+    }
+    const problem = passwordProblem(newPassword);
+    if (problem) throw new ApiError(400, 'weak_password', problem);
+
+    const user = await findUserByEmail(ctx.pool, email);
+    if (!user || user.disabledAt) {
+      throw new ApiError(400, 'bad_code', '验证码不正确或已过期');
+    }
+
+    try {
+      const failed = await consumeCodes(ctx.pool, user.id, [
+        { purpose: 'password_reset', code, target: user.email },
+      ]);
+      if (failed !== null) throw new ApiError(400, 'bad_code', '验证码不正确或已过期');
+    } catch (err) {
+      if (err instanceof CodeError) {
+        const status = err.code === 'too_many' ? 429 : 400;
+        throw new ApiError(status, err.code, err.message);
+      }
+      throw err;
+    }
+
+    await setPassword(ctx.pool, user.id, newPassword);
+    resetAttempts.delete(request.ip);
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'password_reset',
+      target: user.email,
+      scope: 'web',
+      ip: request.ip,
+      ua: request.headers['user-agent'] ?? null,
+    });
+
+    return { ok: true };
   });
 
   app.post('/api/v1/auth/logout', async (request, reply) => {
