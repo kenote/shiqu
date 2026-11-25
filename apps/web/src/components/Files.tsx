@@ -79,6 +79,13 @@ export default function Files({
   const [unlockPin, setUnlockPin] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [unlockBusy, setUnlockBusy] = useState(false);
+  // 用 text + CSS 掩码代替 password 输入框，避免浏览器密码管理器把已保存的密码预填成一个点
+  const [maskUnlockPin] = useState(
+    () =>
+      typeof CSS !== 'undefined' &&
+      typeof CSS.supports === 'function' &&
+      CSS.supports('-webkit-text-security', 'disc'),
+  );
   const privateLocked = Boolean(privateStatus?.hasPassword && !privateStatus.unlocked);
   const [data, setData] = useState<ListResponse | null>(null);
   const [trash, setTrash] = useState<TrashItem[] | null>(null);
@@ -823,14 +830,21 @@ export default function Files({
               输入私密文件夹短密码（4–8 位数字），解锁后 30 分钟内有效。
             </p>
             <input
-              type="password"
+              type={maskUnlockPin ? 'text' : 'password'}
               inputMode="numeric"
               autoFocus
-              autoComplete="off"
+              autoComplete={maskUnlockPin ? 'off' : 'new-password'}
+              name="shiqu-private-pin"
+              autoCapitalize="off"
+              spellCheck={false}
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-form-type="other"
               maxLength={8}
               value={unlockPin}
               onChange={(event) => setUnlockPin(event.target.value.replace(/\D/g, ''))}
               placeholder="短密码"
+              style={maskUnlockPin ? ({ WebkitTextSecurity: 'disc' } as React.CSSProperties) : undefined}
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-center font-mono text-lg tracking-[0.35em] outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
             />
             {unlockError && (
