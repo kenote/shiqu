@@ -2,6 +2,7 @@ import {
   createFolder,
   ensurePrivateRoot,
   getAncestors,
+  getNode,
   listTrash,
   moveNode,
   purgeNode,
@@ -11,7 +12,8 @@ import {
 } from '@shiqu/core';
 import type { FastifyInstance } from 'fastify';
 import { ApiError, assertUuid } from '../lib/http.js';
-import { requireUser } from '../plugins/auth.js';
+import { requirePrivateNode, requirePrivatePath } from '../lib/private-access.js';
+import { privateAccessAllowed, requirePrivateUnlocked, requireUser } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
 export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
@@ -22,6 +24,10 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
     const parentId = typeof body?.parentId === 'string' && body.parentId ? assertUuid(body.parentId, 'parentId') : null;
 
     if (!name.trim()) throw new ApiError(400, 'bad_request', '目录名不能为空');
+    if (parentId) {
+      const parent = await getNode(ctx.pool, user.id, parentId);
+      await requirePrivateNode(request, ctx.pool, parent);
+    }
 
     const folder = await createFolder(ctx.pool, { userId: user.id, parentId, name });
     reply.code(201);
@@ -44,6 +50,12 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
     if (patch.name === undefined && patch.parentId === undefined) {
       throw new ApiError(400, 'bad_request', '没有要修改的字段');
     }
+    const source = await getNode(ctx.pool, user.id, patch.nodeId);
+    await requirePrivateNode(request, ctx.pool, source);
+    if (patch.parentId) {
+      const target = await getNode(ctx.pool, user.id, patch.parentId);
+      await requirePrivateNode(request, ctx.pool, target);
+    }
     return moveNode(ctx.pool, patch);
   });
 
@@ -51,6 +63,8 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
     const user = requireUser(request);
     const { id } = request.params as { id: string };
     const nodeId = assertUuid(id, 'id');
+    const node = await getNode(ctx.pool, user.id, nodeId);
+    await requirePrivateNode(request, ctx.pool, node);
     await trashNode(ctx.pool, { userId: user.id, nodeId });
     void writeAudit(ctx.pool, { userId: user.id, action: 'trash', target: nodeId, scope: 'web', ip: request.ip });
     reply.code(204);
@@ -60,29 +74,64 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
   app.get('/api/v1/nodes/:id/ancestors', async (request) => {
     const user = requireUser(request);
     const { id } = request.params as { id: string };
+    const node = await getNode(ctx.pool, user.id, assertUuid(id, 'id'));
+    await requirePrivateNode(request, ctx.pool, node);
     return { ancestors: await getAncestors(ctx.pool, user.id, assertUuid(id, 'id')) };
   });
 
   app.get('/api/v1/private/root', async (request) => {
     const user = requireUser(request);
+    requirePrivateUnlocked(request);
     return ensurePrivateRoot(ctx.pool, user.id);
   });
 
   app.get('/api/v1/trash', async (request) => {
     const user = requireUser(request);
-    return { items: await listTrash(ctx.pool, user.id) };
+    const items = await listTrash(ctx.pool, user.id);
+    if (privateAccessAllowed(request)) return { items };
+    // 锁定状态下不展示私密文件树里的回收站条目
+    const root = await ctx.pool.query<{ path: string }>(
+      'select path from nodes where user_id = $1 and is_private limit 1',
+      [user.id],
+    );
+    const rootPath = root.rows[0]?.path;
+    if (!rootPath) return { items };
+    return {
+      items: items.filter(
+        (item) => !(item.path === rootPath || item.path.startsWith(`${rootPath}/`)),
+      ),
+    };
   });
 
   app.post('/api/v1/trash/:id/restore', async (request) => {
     const user = requireUser(request);
     const { id } = request.params as { id: string };
-    return restoreNode(ctx.pool, { userId: user.id, nodeId: assertUuid(id, 'id') });
+    const nodeId = assertUuid(id, 'id');
+    const row = await ctx.pool.query<{ path: string }>(
+      'select path from nodes where id = $1 and user_id = $2',
+      [nodeId, user.id],
+    );
+    await requirePrivatePath(request, ctx.pool, row.rows[0]?.path);
+    return restoreNode(ctx.pool, { userId: user.id, nodeId });
   });
 
   // 清空回收站：逐个彻底删除，统计成功/失败（仍有分享链接的会失败）
   app.delete('/api/v1/trash', async (request) => {
     const user = requireUser(request);
-    const items = await listTrash(ctx.pool, user.id);
+    const allItems = await listTrash(ctx.pool, user.id);
+    let items = allItems;
+    if (!privateAccessAllowed(request)) {
+      const root = await ctx.pool.query<{ path: string }>(
+        'select path from nodes where user_id = $1 and is_private limit 1',
+        [user.id],
+      );
+      const rootPath = root.rows[0]?.path;
+      if (rootPath) {
+        items = items.filter(
+          (item) => !(item.path === rootPath || item.path.startsWith(`${rootPath}/`)),
+        );
+      }
+    }
 
     let removed = 0;
     let freedBytes = 0;

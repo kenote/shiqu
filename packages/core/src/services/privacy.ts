@@ -1,4 +1,5 @@
 import type { Pool } from '../db.js';
+import { sha256Bytes } from '../auth/password.js';
 import { uniqueName } from './naming.js';
 
 export const PRIVATE_ROOT_NAME = '私密文件';
@@ -63,9 +64,50 @@ export async function isInPrivateTree(
   const { rows } = await pool.query(
     `select 1 from nodes
       where user_id = $1 and is_private and trashed_at is null
-        and $2 like path || '/%'
+        and ($2 = path or $2 like path || '/%')
       limit 1`,
     [userId, node.path],
   );
   return rows.length > 0;
+}
+
+
+export async function getPrivatePasswordHash(pool: Pool, userId: string): Promise<string | null> {
+  const { rows } = await pool.query<{ private_password_hash: string | null }>(
+    'select private_password_hash from users where id = $1',
+    [userId],
+  );
+  return rows[0]?.private_password_hash ?? null;
+}
+
+export async function setPrivatePassword(
+  pool: Pool,
+  userId: string,
+  passwordHash: string | null,
+): Promise<void> {
+  await pool.query(
+    'update users set private_password_hash = $2, private_password_set_at = $3 where id = $1',
+    [userId, passwordHash, passwordHash ? new Date() : null],
+  );
+  // 改/删短密码后，所有会话重新锁定
+  await pool.query('update sessions set private_unlocked_until = null where user_id = $1', [userId]);
+}
+
+export async function unlockPrivateSession(
+  pool: Pool,
+  token: string,
+  minutes = 30,
+): Promise<Date> {
+  const expiresAt = new Date(Date.now() + minutes * 60 * 1000);
+  await pool.query('update sessions set private_unlocked_until = $2 where token_sha256 = $1', [
+    sha256Bytes(token),
+    expiresAt,
+  ]);
+  return expiresAt;
+}
+
+export async function lockPrivateSession(pool: Pool, token: string): Promise<void> {
+  await pool.query('update sessions set private_unlocked_until = null where token_sha256 = $1', [
+    sha256Bytes(token),
+  ]);
 }

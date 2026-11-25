@@ -16,6 +16,7 @@ import { registerAuth } from './plugins/auth.js';
 import { registerAppPasswordRoutes } from './routes/app-passwords.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerInviteRoutes } from './routes/invites.js';
+import { registerPrivateRoutes } from './routes/private.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerContentRoutes } from './routes/content.js';
 import { registerCookieRoutes } from './routes/cookies.js';
@@ -203,6 +204,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   await registerAuthRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
   await registerInviteRoutes(app, ctx);
+  await registerPrivateRoutes(app, ctx);
   await registerAppPasswordRoutes(app, ctx);
   await registerCookieRoutes(app, ctx);
   await registerSystemRoutes(app, ctx);

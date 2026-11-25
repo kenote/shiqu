@@ -22,6 +22,20 @@ export function requireUser(request: FastifyRequest): SessionUser {
   return request.user;
 }
 
+/** 私密文件夹访问是否放行：没设短密码，或当前会话在解锁有效期内 */
+export function privateAccessAllowed(request: FastifyRequest): boolean {
+  const user = request.user;
+  if (!user) return false;
+  if (!user.privatePasswordSet) return true;
+  return user.privateUnlockedUntil !== null && user.privateUnlockedUntil.getTime() > Date.now();
+}
+
+export function requirePrivateUnlocked(request: FastifyRequest): void {
+  if (!privateAccessAllowed(request)) {
+    throw new ApiError(423, 'private_locked', '私密文件夹已锁定，请先输入短密码');
+  }
+}
+
 /** /api/v1/* 默认都要登录，只有登录接口本身例外 */
 export async function registerAuth(app: FastifyInstance, ctx: AppContext): Promise<void> {
   await app.register(cookie);

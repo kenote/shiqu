@@ -9,6 +9,7 @@ import {
   type CookieStatus,
   type Me,
   type PasskeyItem,
+  type PrivateStatus,
   type StorageOverview,
 } from '../lib/api.js';
 import { browserSupportsWebAuthn, passkeyErrorMessage } from '../lib/passkey.js';
@@ -46,6 +47,10 @@ const ACTION_LABELS: Record<string, string> = {
   app_password_revoke: '吊销应用密码',
   password_change: '修改密码',
   password_reset: '重置密码',
+  private_password_set: '设置私密短密码',
+  private_password_clear: '移除私密短密码',
+  private_unlock: '解锁私密文件夹',
+  private_lock: '锁定私密文件夹',
   dav_put: 'WebDAV 上传',
   dav_mkcol: 'WebDAV 新建目录',
   dav_delete: 'WebDAV 删除',
@@ -170,6 +175,11 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   const [secret, setSecret] = useState<string | null>(null);
   const [cookies, setCookies] = useState<CookieStatus | null>(null);
   const [tools, setTools] = useState<{ aria2: string; ffmpeg: string; ytdlp: string } | null>(null);
+  const [privateStatus, setPrivateStatus] = useState<PrivateStatus | null>(null);
+  const [privateCurrent, setPrivateCurrent] = useState('');
+  const [privatePin, setPrivatePin] = useState('');
+  const [privateBusy, setPrivateBusy] = useState(false);
+  const [privateMsg, setPrivateMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [storage, setStorage] = useState<StorageOverview | null>(null);
   const [quotaGb, setQuotaGb] = useState('');
   const [quotaBusy, setQuotaBusy] = useState(false);
@@ -239,6 +249,55 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   useEffect(() => {
     void loadInvites();
   }, [loadInvites]);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .privateStatus()
+      .then((status) => {
+        if (alive) setPrivateStatus(status);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const savePrivatePassword = async () => {
+    setPrivateMsg(null);
+    if (!/^\d{4,8}$/.test(privatePin)) {
+      setPrivateMsg({ ok: false, text: '短密码必须是 4–8 位数字' });
+      return;
+    }
+    setPrivateBusy(true);
+    try {
+      const result = await api.setPrivatePassword(privateCurrent, privatePin);
+      setPrivateStatus({ hasPassword: result.hasPassword, unlocked: false, expiresAt: null });
+      setPrivateCurrent('');
+      setPrivatePin('');
+      setPrivateMsg({ ok: true, text: '短密码已保存，进入私密文件时需要输入' });
+    } catch (err) {
+      setPrivateMsg({ ok: false, text: err instanceof Error ? err.message : '保存失败' });
+    } finally {
+      setPrivateBusy(false);
+    }
+  };
+
+  const removePrivatePassword = async () => {
+    setPrivateMsg(null);
+    setPrivateBusy(true);
+    try {
+      await api.setPrivatePassword(privateCurrent, null);
+      setPrivateStatus({ hasPassword: false, unlocked: true, expiresAt: null });
+      setPrivateCurrent('');
+      setPrivatePin('');
+      setPrivateMsg({ ok: true, text: '短密码已移除，进入私密文件不再需要输入' });
+    } catch (err) {
+      setPrivateMsg({ ok: false, text: err instanceof Error ? err.message : '移除失败' });
+    } finally {
+      setPrivateBusy(false);
+    }
+  };
 
   const createInvite = async () => {
     setInviteBusy(true);
@@ -579,6 +638,76 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
         </form>
 
         {codeMsg && <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-500">{codeMsg}</p>}
+      </Section>
+
+
+      <Section
+        title="私密文件夹密码"
+        hint="4–8 位数字，只在进入私密文件时使用；解锁 30 分钟后自动重新锁定。忘记短密码可以用登录密码重设。"
+      >
+        <p className="mb-3 text-[11px] text-slate-500">
+          {privateStatus === null
+            ? '读取中…'
+            : privateStatus.hasPassword
+              ? '已设置短密码：进入私密文件需要输入。'
+              : '未设置短密码：进入私密文件不需要额外输入。'}
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="block">
+            <span className="text-[11px] text-slate-500">登录密码（用于验证身份）</span>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={privateCurrent}
+              onChange={(event) => setPrivateCurrent(event.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+            />
+          </label>
+          <label className="block">
+            <span className="text-[11px] text-slate-500">短密码（4–8 位数字）</span>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={8}
+              autoComplete="new-password"
+              value={privatePin}
+              onChange={(event) => setPrivatePin(event.target.value.replace(/\D/g, ''))}
+              placeholder={privateStatus?.hasPassword ? '输入新的短密码' : '例如 4–8 位数字'}
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+            />
+          </label>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={privateBusy}
+            onClick={() => void savePrivatePassword()}
+            className="rounded-lg bg-sky-500 px-4 py-1.5 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+          >
+            {privateBusy ? '保存中…' : privateStatus?.hasPassword ? '修改短密码' : '设置短密码'}
+          </button>
+          {privateStatus?.hasPassword && (
+            <button
+              type="button"
+              disabled={privateBusy || !privateCurrent}
+              onClick={() => void removePrivatePassword()}
+              className="rounded-lg border border-rose-500/30 px-4 py-1.5 text-xs text-rose-600 hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300"
+            >
+              移除短密码
+            </button>
+          )}
+        </div>
+
+        {privateMsg && (
+          <p
+            className={`mt-2 text-[11px] ${
+              privateMsg.ok ? 'text-emerald-600 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'
+            }`}
+          >
+            {privateMsg.text}
+          </p>
+        )}
       </Section>
 
       <Section

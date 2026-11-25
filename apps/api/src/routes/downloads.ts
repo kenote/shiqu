@@ -18,6 +18,7 @@ import { Aria2Client } from '../downloader/aria2.js';
 import { assertSafeSource } from '../downloader/ssrf.js';
 import { YtdlpClient } from '../downloader/ytdlp.js';
 import { ApiError, assertUuid } from '../lib/http.js';
+import { requirePrivateNode } from '../lib/private-access.js';
 import { requireUser } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
@@ -80,6 +81,7 @@ export async function registerDownloadRoutes(app: FastifyInstance, ctx: AppConte
       targetParentId = assertUuid(body.targetParentId, 'targetParentId');
       const parent = await getNode(ctx.pool, user.id, targetParentId);
       if (!parent || !parent.isDir) throw new ApiError(404, 'not_found', '目标目录不存在');
+      await requirePrivateNode(request, ctx.pool, parent);
     }
 
     const id = randomUUID();

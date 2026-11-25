@@ -5,6 +5,7 @@ import {
   type ListResponse,
   type Me,
   type NodeDto,
+  type PrivateStatus,
   type TrashItem,
 } from '../lib/api.js';
 import { formatBytes, formatDate, uploadFile } from '../lib/upload.js';
@@ -73,6 +74,11 @@ export default function Files({
   const [view, setView] = useState<SidebarView>('files');
   const [folderId, setFolderId] = useState<string | null>(null);
   const [privateRootId, setPrivateRootId] = useState<string | null>(null);
+  const [privateStatus, setPrivateStatus] = useState<PrivateStatus | null>(null);
+  const [unlockOpen, setUnlockOpen] = useState(false);
+  const [unlockPin, setUnlockPin] = useState('');
+  const [unlockError, setUnlockError] = useState<string | null>(null);
+  const [unlockBusy, setUnlockBusy] = useState(false);
   const [data, setData] = useState<ListResponse | null>(null);
   const [trash, setTrash] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +107,13 @@ export default function Files({
     localStorage.setItem(VIEW_MODE_KEY, mode);
   }, [mode]);
 
+  useEffect(() => {
+    api
+      .privateStatus()
+      .then(setPrivateStatus)
+      .catch(() => {});
+  }, []);
+
   const refresh = useCallback(async () => {
     try {
       if (view === 'files') {
@@ -115,6 +128,14 @@ export default function Files({
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onLogout();
+        return;
+      }
+      if (err instanceof ApiError && err.status === 423) {
+        setError(null);
+        setData(null);
+        setView('files');
+        setFolderId(null);
+        setUnlockOpen(true);
         return;
       }
       setError(err instanceof Error ? err.message : '加载失败');
@@ -137,7 +158,14 @@ export default function Files({
         setFolderId(root.id);
       })
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof Error ? err.message : '读取私密文件失败');
+        if (!alive) return;
+        if (err instanceof ApiError && err.status === 423) {
+          setUnlockOpen(true);
+          setView('files');
+          setFolderId(null);
+          return;
+        }
+        setError(err instanceof Error ? err.message : '读取私密文件失败');
       });
     return () => {
       alive = false;
@@ -213,15 +241,63 @@ export default function Files({
     setModal(null);
   };
 
+  const submitUnlock = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setUnlockBusy(true);
+    setUnlockError(null);
+    try {
+      const result = await api.unlockPrivate(unlockPin);
+      setPrivateStatus({ hasPassword: result.hasPassword, unlocked: true, expiresAt: result.expiresAt });
+      setUnlockOpen(false);
+      setUnlockPin('');
+      setView('private');
+      setFolderId(privateRootId);
+    } catch (err) {
+      setUnlockError(err instanceof Error ? err.message : '解锁失败');
+    } finally {
+      setUnlockBusy(false);
+    }
+  };
+
+  const lockPrivate = async () => {
+    await api.lockPrivate().catch(() => {});
+    setPrivateStatus({ hasPassword: true, unlocked: false, expiresAt: null });
+    setView('files');
+    setFolderId(null);
+    setData(null);
+    setSelected(new Set());
+  };
+
   const logout = async () => {
     await api.logout().catch(() => {});
     onLogout();
   };
 
+  const enterPrivate = async () => {
+    setMobileMenuOpen(false);
+    try {
+      const status = await api.privateStatus();
+      setPrivateStatus(status);
+      if (status.hasPassword && !status.unlocked) {
+        setUnlockPin('');
+        setUnlockError(null);
+        setUnlockOpen(true);
+        return;
+      }
+      setView('private');
+      setFolderId(privateRootId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '读取私密文件状态失败');
+    }
+  };
+
   const goView = (next: SidebarView) => {
+    if (next === 'private') {
+      void enterPrivate();
+      return;
+    }
     setView(next);
     if (next === 'files') setFolderId(null);
-    if (next === 'private') setFolderId(privateRootId);
     if (next === 'trash') setSelected(new Set());
     setMobileMenuOpen(false);
   };
@@ -438,9 +514,18 @@ export default function Files({
           )}
 
           {view === 'private' && (
-            <p className="mx-4 mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
-              这里的文件不会被分享（有分享链接的条目要先撤销才能移入）；移出后恢复为普通文件。
-            </p>
+            <div className="mx-4 mt-4 flex items-start justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+              <p>这里的文件不会被分享（有分享链接的条目要先撤销才能移入）；移出后恢复为普通文件。</p>
+              {privateStatus?.hasPassword && (
+                <button
+                  type="button"
+                  onClick={() => void lockPrivate()}
+                  className="shrink-0 rounded border border-amber-500/40 px-2 py-0.5 text-[11px] hover:bg-amber-500/10"
+                >
+                  锁定
+                </button>
+              )}
+            </div>
           )}
 
           {(view === 'files' || view === 'private') && selected.size > 0 && (
@@ -688,6 +773,44 @@ export default function Files({
         >
           {extractMsg.text}
         </div>
+      )}
+
+      {unlockOpen && (
+        <Modal
+          title="私密文件夹已锁定"
+          onClose={() => {
+            setUnlockOpen(false);
+            setUnlockPin('');
+            setUnlockError(null);
+          }}
+        >
+          <form onSubmit={submitUnlock} className="space-y-3">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              输入私密文件夹短密码（4–8 位数字），解锁后 30 分钟内有效。
+            </p>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoFocus
+              autoComplete="off"
+              maxLength={8}
+              value={unlockPin}
+              onChange={(event) => setUnlockPin(event.target.value.replace(/\D/g, ''))}
+              placeholder="短密码"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-center font-mono text-lg tracking-[0.35em] outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+            />
+            {unlockError && (
+              <p className="text-[11px] text-rose-600 dark:text-rose-300">{unlockError}</p>
+            )}
+            <button
+              type="submit"
+              disabled={unlockBusy || !unlockPin}
+              className="w-full rounded-lg bg-sky-500 px-3 py-2 text-sm font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+            >
+              {unlockBusy ? '解锁中…' : '解锁'}
+            </button>
+          </form>
+        </Modal>
       )}
 
       {menu && (

@@ -7,6 +7,8 @@ export interface SessionUser {
   email: string;
   quotaBytes: number;
   usedBytes: number;
+  privatePasswordSet: boolean;
+  privateUnlockedUntil: Date | null;
 }
 
 export interface CreatedSession {
@@ -36,6 +38,8 @@ export async function findSessionUser(pool: Pool, token: string): Promise<Sessio
     email: string;
     quota_bytes: string;
     used_bytes: string;
+    private_password_set: boolean;
+    private_unlocked_until: Date | null;
   }>(
     `update sessions s
         set last_seen_at = now()
@@ -44,7 +48,9 @@ export async function findSessionUser(pool: Pool, token: string): Promise<Sessio
       returning s.user_id as id,
                 (select email from users u where u.id = s.user_id) as email,
                 (select quota_bytes from users u where u.id = s.user_id) as quota_bytes,
-                (select used_bytes from users u where u.id = s.user_id) as used_bytes`,
+                (select used_bytes from users u where u.id = s.user_id) as used_bytes,
+                (select private_password_hash is not null from users u where u.id = s.user_id) as private_password_set,
+                s.private_unlocked_until`,
     [sha256Bytes(token)],
   );
   const row = rows[0];
@@ -54,6 +60,8 @@ export async function findSessionUser(pool: Pool, token: string): Promise<Sessio
     email: row.email,
     quotaBytes: Number(row.quota_bytes),
     usedBytes: Number(row.used_bytes),
+    privatePasswordSet: row.private_password_set,
+    privateUnlockedUntil: row.private_unlocked_until,
   };
 }
 

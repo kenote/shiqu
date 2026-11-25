@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { sendContent } from '../lib/content.js';
 import { ApiError, assertUuid } from '../lib/http.js';
 import { bucketFor, throttle } from '../lib/throttle.js';
+import { requirePrivateNode } from '../lib/private-access.js';
 import { requireUser } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
@@ -12,6 +13,7 @@ export async function registerContentRoutes(app: FastifyInstance, ctx: AppContex
     const { id } = request.params as { id: string };
     const node = await getNode(ctx.pool, user.id, assertUuid(id, 'id'));
 
+    await requirePrivateNode(request, ctx.pool, node);
     if (!node) throw new ApiError(404, 'not_found', '文件不存在');
     if (node.isDir) throw new ApiError(400, 'is_directory', '目录没有内容');
     if (!node.contentHash) throw new ApiError(500, 'missing_hash', '节点缺少内容哈希');

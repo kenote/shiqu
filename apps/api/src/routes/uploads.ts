@@ -8,6 +8,7 @@ import {
 } from '@shiqu/core';
 import type { FastifyInstance } from 'fastify';
 import { ApiError, assertUuid } from '../lib/http.js';
+import { requirePrivateNode } from '../lib/private-access.js';
 import { requireUser } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
@@ -26,6 +27,11 @@ export async function registerUploadRoutes(app: FastifyInstance, ctx: AppContext
 
     if (sha256 && !/^[a-f0-9]{64}$/.test(sha256)) {
       throw new ApiError(400, 'bad_request', 'sha256 必须是 64 位小写十六进制');
+    }
+    if (parentId) {
+      const parent = await getNode(ctx.pool, user.id, parentId);
+      if (!parent || !parent.isDir) throw new ApiError(404, 'not_found', '目标目录不存在');
+      await requirePrivateNode(request, ctx.pool, parent);
     }
 
     const upload = await createUpload(ctx.pool, ctx.storage, {

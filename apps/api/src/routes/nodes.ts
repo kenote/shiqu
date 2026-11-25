@@ -17,6 +17,7 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { YtdlpClient } from '../downloader/ytdlp.js';
 import { ApiError, assertUuid } from '../lib/http.js';
+import { requirePrivateNode } from '../lib/private-access.js';
 import { requireUser } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
@@ -39,6 +40,7 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
       parent = await getRootNode(ctx.pool, user.id);
     }
 
+    await requirePrivateNode(request, ctx.pool, parent);
     const items = await listChildren(ctx.pool, user.id, parent?.id ?? null);
     const ancestors = parent ? await getAncestors(ctx.pool, user.id, parent.id) : [];
     const reserved = await reservedUploadBytes(ctx.pool, user.id);
@@ -76,6 +78,13 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
       targetParentId = assertUuid(body.parentId, 'parentId');
       const parent = await getNode(ctx.pool, user.id, targetParentId);
       if (!parent || !parent.isDir) throw new ApiError(404, 'not_found', '目标目录不存在');
+      await requirePrivateNode(request, ctx.pool, parent);
+    }
+
+    // 先整体校验：锁定状态下不能通过批量接口绕过
+    for (const id of ids) {
+      const node = await getNode(ctx.pool, user.id, assertUuid(id, 'id'));
+      await requirePrivateNode(request, ctx.pool, node);
     }
 
     const failed: Array<{ id: string; message: string }> = [];
@@ -117,6 +126,11 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
     if (rawIds.length > 200) throw new ApiError(400, 'too_many', '一次最多打包 200 个条目');
 
     const ids = [...new Set(rawIds.map((id) => assertUuid(id, 'ids')))];
+    for (const id of ids) {
+      const node = await getNode(ctx.pool, user.id, id);
+      if (!node) throw new ApiError(404, 'not_found', '文件不存在');
+      await requirePrivateNode(request, ctx.pool, node);
+    }
     try {
       const result = await streamArchive(ctx.pool, ctx.storage, { userId: user.id, ids });
       const fallback = result.filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
@@ -148,17 +162,23 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
     const { id } = request.params as { id: string };
     const body = request.body as { targetParentId?: unknown } | undefined;
 
+    const sourceId = assertUuid(id, 'id');
+    const source = await getNode(ctx.pool, user.id, sourceId);
+    if (!source) throw new ApiError(404, 'not_found', '文件不存在');
+    await requirePrivateNode(request, ctx.pool, source);
+
     let targetParentId: string | null = null;
     if (body?.targetParentId !== undefined && body.targetParentId !== null) {
       targetParentId = assertUuid(body.targetParentId, 'targetParentId');
       const parent = await getNode(ctx.pool, user.id, targetParentId);
       if (!parent || !parent.isDir) throw new ApiError(404, 'not_found', '目标目录不存在');
+      await requirePrivateNode(request, ctx.pool, parent);
     }
 
     try {
       const result = await extractZipArchive(ctx.pool, ctx.storage, {
         userId: user.id,
-        nodeId: assertUuid(id, 'id'),
+        nodeId: sourceId,
         targetParentId,
       });
       void writeAudit(ctx.pool, {
@@ -183,6 +203,7 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
     const user = requireUser(request);
     const { id } = request.params as { id: string };
     const node = await getNode(ctx.pool, user.id, assertUuid(id, 'id'));
+    await requirePrivateNode(request, ctx.pool, node);
     if (!node || !node.contentHash) throw new ApiError(404, 'not_found', '没有缩略图');
     if (!(node.mime ?? '').startsWith('video/')) throw new ApiError(404, 'not_found', '只有视频有缩略图');
 
@@ -200,6 +221,7 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
     const user = requireUser(request);
     const { id } = request.params as { id: string };
     const node = await getNode(ctx.pool, user.id, assertUuid(id, 'id'));
+    await requirePrivateNode(request, ctx.pool, node);
     if (!node) throw new ApiError(404, 'not_found', '节点不存在');
     return node;
   });

@@ -69,6 +69,10 @@ export {
 export {
   ensurePrivateRoot,
   isInPrivateTree,
+  getPrivatePasswordHash,
+  setPrivatePassword,
+  unlockPrivateSession,
+  lockPrivateSession,
   PRIVATE_ROOT_NAME,
   type PrivateRoot,
 } from './services/privacy.js';

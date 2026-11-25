@@ -43,6 +43,12 @@ export interface Quota {
   reservedBytes: number;
 }
 
+export interface PrivateStatus {
+  hasPassword: boolean;
+  unlocked: boolean;
+  expiresAt: string | null;
+}
+
 export interface InviteInfo {
   valid: boolean;
   expiresAt: string;
@@ -323,6 +329,22 @@ export const api = {
     request<null>(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   privateRoot: () => request<{ id: string; name: string; path: string }>('/api/v1/private/root'),
+
+  privateStatus: () => request<PrivateStatus>('/api/v1/private/status'),
+
+  setPrivatePassword: (currentPassword: string, newPassword: string | null) =>
+    request<{ hasPassword: boolean }>('/api/v1/private/password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
+  unlockPrivate: (password: string) =>
+    request<{ unlocked: boolean; hasPassword: boolean; expiresAt: string | null }>(
+      '/api/v1/private/unlock',
+      { method: 'POST', body: JSON.stringify({ password }) },
+    ),
+
+  lockPrivate: () => request<{ ok: boolean }>('/api/v1/private/lock', { method: 'POST' }),
 
   inviteInfo: (token: string) =>
     request<InviteInfo>(`/api/v1/invites/${encodeURIComponent(token)}`),

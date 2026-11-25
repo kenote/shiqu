@@ -3,6 +3,7 @@ import {
   createFolder,
   createLock,
   getNodeByPath,
+  isInPrivateTree,
   listActiveLocks,
   lockAppliesTo,
   locksAffecting,
@@ -145,8 +146,16 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
     void writeAudit(ctx.pool, { userId, action: `dav_${action}`, target, scope: 'webdav', ip });
   };
 
-  const requireNode = async (userId: string, davPath: string): Promise<NodeDto> => {
+  // 私密文件树不通过 WebDAV 暴露（短密码只在 Web 会话里解锁）
+  const getDavNode = async (userId: string, davPath: string): Promise<NodeDto | null> => {
     const node = await getNodeByPath(ctx.pool, userId, davPath);
+    if (!node) return null;
+    if (await isInPrivateTree(ctx.pool, userId, node)) return null;
+    return node;
+  };
+
+  const requireNode = async (userId: string, davPath: string): Promise<NodeDto> => {
+    const node = await getDavNode(userId, davPath);
     if (!node) throw new ApiError(404, 'not_found', '文件不存在');
     return node;
   };
@@ -170,7 +179,7 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
       return reply.code(403).type('application/xml; charset=utf-8').send(davError('propfind-finite-depth'));
     }
 
-    const node = await getNodeByPath(ctx.pool, user.id, davPath);
+    const node = await getDavNode(user.id, davPath);
     if (!node) {
       return reply.code(404).type('application/xml; charset=utf-8').send(davError('not-found'));
     }
@@ -230,10 +239,10 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
     const { parentPath, name } = splitPath(davPath);
     const safeName = validateName(name);
 
-    const parent = await getNodeByPath(ctx.pool, user.id, parentPath);
+    const parent = await getDavNode(user.id, parentPath);
     if (!parent || !parent.isDir) throw new ApiError(409, 'conflict', '父目录不存在');
 
-    const existing = await getNodeByPath(ctx.pool, user.id, davPath);
+    const existing = await getDavNode(user.id, davPath);
     if (existing?.isDir) throw new ApiError(405, 'is_directory', '不能对目录 PUT');
 
     await assertUnlocked(ctx, user.id, davPath, header(request, 'if'));
@@ -303,7 +312,7 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
     const davPath = resolvePath(request.raw.url ?? '/dav');
     const { parentPath, name } = splitPath(davPath);
 
-    const existing = await getNodeByPath(ctx.pool, user.id, davPath);
+    const existing = await getDavNode(user.id, davPath);
     if (existing) throw new ApiError(405, 'exists', '已经存在同名条目');
 
     const length = Number(header(request, 'content-length') ?? '0');
@@ -311,7 +320,7 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
       throw new ApiError(415, 'body_not_allowed', 'MKCOL 不接受请求体');
     }
 
-    const parent = await getNodeByPath(ctx.pool, user.id, parentPath);
+    const parent = await getDavNode(user.id, parentPath);
     if (!parent || !parent.isDir) throw new ApiError(409, 'conflict', '父目录不存在');
 
     await assertUnlocked(ctx, user.id, davPath, header(request, 'if'));
@@ -349,13 +358,13 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
     if (destPath.startsWith(`${sourcePath}/`)) throw new ApiError(409, 'conflict', '不能移动到自己的子目录');
 
     const { parentPath, name } = splitPath(destPath);
-    const destParent = await getNodeByPath(ctx.pool, user.id, parentPath);
+    const destParent = await getDavNode(user.id, parentPath);
     if (!destParent || !destParent.isDir) throw new ApiError(409, 'conflict', '目标目录不存在');
 
     await assertUnlocked(ctx, user.id, sourcePath, header(request, 'if'));
     await assertUnlocked(ctx, user.id, destPath, header(request, 'if'));
 
-    const existing = await getNodeByPath(ctx.pool, user.id, destPath);
+    const existing = await getDavNode(user.id, destPath);
     if (existing) {
       if (String(header(request, 'overwrite') ?? 'T').toUpperCase() === 'F') {
         throw new ApiError(412, 'precondition_failed', '目标已存在且 Overwrite: F');
@@ -390,12 +399,12 @@ export async function registerWebdavRoutes(app: FastifyInstance, ctx: AppContext
     if (source.isDir && depth === '1') throw new ApiError(400, 'bad_depth', '集合的 COPY 只支持 Depth 0 或 infinity');
 
     const { parentPath, name: destName } = splitPath(destPath);
-    const destParent = await getNodeByPath(ctx.pool, user.id, parentPath);
+    const destParent = await getDavNode(user.id, parentPath);
     if (!destParent || !destParent.isDir) throw new ApiError(409, 'conflict', '目标目录不存在');
 
     await assertUnlocked(ctx, user.id, destPath, header(request, 'if'));
 
-    const existing = await getNodeByPath(ctx.pool, user.id, destPath);
+    const existing = await getDavNode(user.id, destPath);
     if (existing) {
       if (String(header(request, 'overwrite') ?? 'T').toUpperCase() === 'F') {
         throw new ApiError(412, 'precondition_failed', '目标已存在且 Overwrite: F');
