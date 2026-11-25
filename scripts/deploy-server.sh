@@ -16,17 +16,20 @@ BUILD_FLAG="--build"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-echo "[deploy] 同步代码 → $HOST:$REMOTE/app"
-ssh "$HOST" "mkdir -p $REMOTE/app $REMOTE/drive $REMOTE/pg $REMOTE/backups"
+# 这台机器的 SSH 握手有时很慢，给足超时并保活，避免 rsync/部署半路断开
+SSH_OPTS=(-o ConnectTimeout=30 -o ServerAliveInterval=10 -o ServerAliveCountMax=3)
 
-rsync -az --delete \
+echo "[deploy] 同步代码 → $HOST:$REMOTE/app"
+ssh "${SSH_OPTS[@]}" "$HOST" "mkdir -p $REMOTE/app $REMOTE/drive $REMOTE/pg $REMOTE/backups"
+
+rsync -az --delete -e "ssh -o ConnectTimeout=30 -o ServerAliveInterval=10" \
   --exclude node_modules --exclude '*/node_modules' \
   --exclude dist --exclude '*/dist' \
   --exclude .git --exclude .env --exclude 'backups' --exclude '.DS_Store' \
   "$ROOT/" "$HOST:$REMOTE/app/"
 
 echo "[deploy] 远端生成配置（已存在则保留）"
-ssh "$HOST" "REMOTE=$REMOTE BUILD_FLAG='$BUILD_FLAG' bash -s" <<'REMOTE_SCRIPT'
+ssh "${SSH_OPTS[@]}" "$HOST" "REMOTE=$REMOTE BUILD_FLAG='$BUILD_FLAG' bash -s" <<'REMOTE_SCRIPT'
 set -Eeuo pipefail
 cd "$REMOTE/app"
 ENV_FILE="$REMOTE/app/.env"
@@ -69,7 +72,7 @@ REMOTE_SCRIPT
 
 echo
 echo "[deploy] 健康检查"
-ssh "$HOST" 'sleep 5; curl -s -o /dev/null -w "health=%{http_code}\n" http://127.0.0.1:8080/healthz || true'
+ssh "${SSH_OPTS[@]}" "$HOST" 'sleep 5; curl -s -o /dev/null -w "health=%{http_code}\n" http://127.0.0.1:8080/healthz || true'
 
 echo
 echo "访问：https://shiqu.kenote.site（阶段 B，Caddy + TLS）"
