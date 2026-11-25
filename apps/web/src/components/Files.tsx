@@ -116,10 +116,23 @@ export default function Files({
   }, [mode]);
 
   useEffect(() => {
+    let alive = true;
     api
       .privateStatus()
-      .then(setPrivateStatus)
+      .then((status) => {
+        if (!alive) return;
+        // 页面重新加载后默认在「全部文件」，把上一次会话遗留的解锁状态清掉
+        if (status.hasPassword && status.unlocked) {
+          void api.lockPrivate().catch(() => {});
+          setPrivateStatus({ ...status, unlocked: false, expiresAt: null });
+          return;
+        }
+        setPrivateStatus(status);
+      })
       .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, []);
 
   const refresh = useCallback(async () => {
@@ -307,6 +320,11 @@ export default function Files({
     if (next === 'private') {
       void enterPrivate();
       return;
+    }
+    // 离开私密目录立即上锁，不等 30 分钟过期
+    if (view === 'private' && privateStatus?.hasPassword && privateStatus.unlocked) {
+      void api.lockPrivate().catch(() => {});
+      setPrivateStatus({ ...privateStatus, unlocked: false, expiresAt: null });
     }
     setView(next);
     if (next === 'files') setFolderId(null);
