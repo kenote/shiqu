@@ -22,7 +22,7 @@ import SettingsView from './SettingsView.js';
 import ShareDialog from './ShareDialog.js';
 import SharesView from './SharesView.js';
 import TopBar from './TopBar.js';
-import { DownloadIcon, FolderIcon, MenuIcon, TrashIcon } from './icons.js';
+import { DownloadIcon, FolderIcon, LockIcon, MenuIcon, TrashIcon } from './icons.js';
 
 type TaskStatus = 'waiting' | 'uploading' | 'done' | 'error';
 
@@ -79,6 +79,7 @@ export default function Files({
   const [unlockPin, setUnlockPin] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [unlockBusy, setUnlockBusy] = useState(false);
+  const privateLocked = Boolean(privateStatus?.hasPassword && !privateStatus.unlocked);
   const [data, setData] = useState<ListResponse | null>(null);
   const [trash, setTrash] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -116,6 +117,10 @@ export default function Files({
 
   const refresh = useCallback(async () => {
     try {
+      if (view === 'private' && privateLocked) {
+        setData(null);
+        return;
+      }
       if (view === 'files') {
         setData(await api.listNodes(folderId));
       } else if (view === 'private') {
@@ -133,14 +138,14 @@ export default function Files({
       if (err instanceof ApiError && err.status === 423) {
         setError(null);
         setData(null);
-        setView('files');
+        setPrivateStatus({ hasPassword: true, unlocked: false, expiresAt: null });
+        setView('private');
         setFolderId(null);
-        setUnlockOpen(true);
         return;
       }
       setError(err instanceof Error ? err.message : '加载失败');
     }
-  }, [folderId, onLogout, view]);
+  }, [folderId, onLogout, privateLocked, view]);
 
   useEffect(() => {
     void refresh();
@@ -148,7 +153,7 @@ export default function Files({
 
   // 第一次进「私密文件」时懒创建根目录
   useEffect(() => {
-    if (view !== 'private' || privateRootId) return;
+    if (view !== 'private' || privateRootId || !privateStatus?.unlocked) return;
     let alive = true;
     api
       .privateRoot()
@@ -160,8 +165,9 @@ export default function Files({
       .catch((err: unknown) => {
         if (!alive) return;
         if (err instanceof ApiError && err.status === 423) {
-          setUnlockOpen(true);
-          setView('files');
+          setPrivateStatus({ hasPassword: true, unlocked: false, expiresAt: null });
+          setView('private');
+          setData(null);
           setFolderId(null);
           return;
         }
@@ -170,7 +176,7 @@ export default function Files({
     return () => {
       alive = false;
     };
-  }, [view, privateRootId]);
+  }, [view, privateRootId, privateStatus?.unlocked]);
 
   useEffect(() => {
     setSearch('');
@@ -262,7 +268,7 @@ export default function Files({
   const lockPrivate = async () => {
     await api.lockPrivate().catch(() => {});
     setPrivateStatus({ hasPassword: true, unlocked: false, expiresAt: null });
-    setView('files');
+    setView('private');
     setFolderId(null);
     setData(null);
     setSelected(new Set());
@@ -275,16 +281,15 @@ export default function Files({
 
   const enterPrivate = async () => {
     setMobileMenuOpen(false);
+    // 先切到私密标签；锁定时默认展示加密空态和解锁按钮
+    setView('private');
+    setFolderId(null);
+    setData(null);
+    setPrivateStatus(null);
     try {
       const status = await api.privateStatus();
       setPrivateStatus(status);
-      if (status.hasPassword && !status.unlocked) {
-        setUnlockPin('');
-        setUnlockError(null);
-        setUnlockOpen(true);
-        return;
-      }
-      setView('private');
+      if (status.hasPassword && !status.unlocked) return;
       setFolderId(privateRootId);
     } catch (err) {
       setError(err instanceof Error ? err.message : '读取私密文件状态失败');
@@ -487,7 +492,9 @@ export default function Files({
           onMode={setMode}
           onUpload={() => fileInputRef.current?.click()}
           onNewFolder={() => setModal({ kind: 'newFolder' })}
-          showActions={view === 'files' || view === 'private'}
+          showActions={
+            view === 'files' || (view === 'private' && privateStatus !== null && !privateLocked)
+          }
           view={view}
           privateRootId={privateRootId}
         />
@@ -496,6 +503,7 @@ export default function Files({
           className="relative flex-1 overflow-auto"
           onDragOver={(event) => {
             if (view !== 'files' && view !== 'private') return;
+            if (view === 'private' && (privateStatus === null || privateLocked)) return;
             event.preventDefault();
             setDragging(true);
           }}
@@ -504,6 +512,7 @@ export default function Files({
           }}
           onDrop={(event) => {
             if (view !== 'files' && view !== 'private') return;
+            if (view === 'private' && (privateStatus === null || privateLocked)) return;
             event.preventDefault();
             setDragging(false);
             enqueue(Array.from(event.dataTransfer.files));
@@ -513,7 +522,7 @@ export default function Files({
             <p className="mx-4 mt-4 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-300">{error}</p>
           )}
 
-          {view === 'private' && (
+          {view === 'private' && !privateLocked && (
             <div className="mx-4 mt-4 flex items-start justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
               <p>这里的文件不会被分享（有分享链接的条目要先撤销才能移入）；移出后恢复为普通文件。</p>
               {privateStatus?.hasPassword && (
@@ -569,7 +578,32 @@ export default function Files({
             </div>
           )}
 
-          {(view === 'files' || view === 'private') && (
+          {view === 'private' && privateStatus === null && (
+            <p className="py-16 text-center text-sm text-slate-500">读取中…</p>
+          )}
+
+          {view === 'private' && privateLocked && (
+            <div className="flex h-full flex-col items-center justify-center gap-3 py-20 text-center">
+              <LockIcon width={36} height={36} className="text-amber-400" />
+              <div>
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">私密文件夹已锁定</p>
+                <p className="mt-1 text-xs text-slate-500">输入短密码后才能查看内容</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setUnlockPin('');
+                  setUnlockError(null);
+                  setUnlockOpen(true);
+                }}
+                className="rounded-lg bg-sky-500 px-5 py-2 text-sm font-medium text-slate-950 hover:bg-sky-400"
+              >
+                解锁
+              </button>
+            </div>
+          )}
+
+          {(view === 'files' || (view === 'private' && !privateLocked && privateStatus !== null)) && (
             <>
               {data && filtered.length === 0 && (
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
