@@ -332,10 +332,13 @@ export const api = {
 
   privateStatus: () => request<PrivateStatus>('/api/v1/private/status'),
 
-  setPrivatePassword: (currentPassword: string, newPassword: string | null) =>
+  sendPrivateEmailCode: () =>
+    request<{ ok: boolean; message: string }>('/api/v1/private/email-code', { method: 'POST' }),
+
+  setPrivatePassword: (code: string, newPassword: string | null) =>
     request<{ hasPassword: boolean }>('/api/v1/private/password', {
       method: 'POST',
-      body: JSON.stringify({ currentPassword, newPassword }),
+      body: JSON.stringify({ code, newPassword }),
     }),
 
   unlockPrivate: (password: string) =>

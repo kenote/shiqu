@@ -176,10 +176,17 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
   const [cookies, setCookies] = useState<CookieStatus | null>(null);
   const [tools, setTools] = useState<{ aria2: string; ffmpeg: string; ytdlp: string } | null>(null);
   const [privateStatus, setPrivateStatus] = useState<PrivateStatus | null>(null);
-  const [privateCurrent, setPrivateCurrent] = useState('');
+  const [privateCode, setPrivateCode] = useState('');
+  const [privateCodeBusy, setPrivateCodeBusy] = useState(false);
   const [privatePin, setPrivatePin] = useState('');
   const [privateBusy, setPrivateBusy] = useState(false);
   const [privateMsg, setPrivateMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [maskPrivatePin] = useState(
+    () =>
+      typeof CSS !== 'undefined' &&
+      typeof CSS.supports === 'function' &&
+      CSS.supports('-webkit-text-security', 'disc'),
+  );
   const [storage, setStorage] = useState<StorageOverview | null>(null);
   const [quotaGb, setQuotaGb] = useState('');
   const [quotaBusy, setQuotaBusy] = useState(false);
@@ -263,17 +270,34 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
     };
   }, []);
 
+  const sendPrivateCode = async () => {
+    setPrivateCodeBusy(true);
+    setPrivateMsg(null);
+    try {
+      const result = await api.sendPrivateEmailCode();
+      setPrivateMsg({ ok: true, text: result.message });
+    } catch (err) {
+      setPrivateMsg({ ok: false, text: err instanceof Error ? err.message : '发送失败' });
+    } finally {
+      setPrivateCodeBusy(false);
+    }
+  };
+
   const savePrivatePassword = async () => {
     setPrivateMsg(null);
+    if (!privateCode) {
+      setPrivateMsg({ ok: false, text: '请先获取邮箱验证码' });
+      return;
+    }
     if (!/^\d{4,8}$/.test(privatePin)) {
       setPrivateMsg({ ok: false, text: '短密码必须是 4–8 位数字' });
       return;
     }
     setPrivateBusy(true);
     try {
-      const result = await api.setPrivatePassword(privateCurrent, privatePin);
+      const result = await api.setPrivatePassword(privateCode, privatePin);
       setPrivateStatus({ hasPassword: result.hasPassword, unlocked: false, expiresAt: null });
-      setPrivateCurrent('');
+      setPrivateCode('');
       setPrivatePin('');
       setPrivateMsg({ ok: true, text: '短密码已保存，进入私密文件时需要输入' });
     } catch (err) {
@@ -285,11 +309,15 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
 
   const removePrivatePassword = async () => {
     setPrivateMsg(null);
+    if (!privateCode) {
+      setPrivateMsg({ ok: false, text: '请先获取邮箱验证码' });
+      return;
+    }
     setPrivateBusy(true);
     try {
-      await api.setPrivatePassword(privateCurrent, null);
+      await api.setPrivatePassword(privateCode, null);
       setPrivateStatus({ hasPassword: false, unlocked: true, expiresAt: null });
-      setPrivateCurrent('');
+      setPrivateCode('');
       setPrivatePin('');
       setPrivateMsg({ ok: true, text: '短密码已移除，进入私密文件不再需要输入' });
     } catch (err) {
@@ -643,7 +671,7 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
 
       <Section
         title="私密文件夹密码"
-        hint="4–8 位数字，只在进入私密文件时使用；解锁 30 分钟后自动重新锁定。忘记短密码可以用登录密码重设。"
+        hint="短密码 4–8 位数字，进入私密文件时使用，解锁 30 分钟后自动重新锁定；设置、修改、移除都需要邮箱验证码。"
       >
         <p className="mb-3 text-[11px] text-slate-500">
           {privateStatus === null
@@ -654,25 +682,43 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="block">
-            <span className="text-[11px] text-slate-500">登录密码（用于验证身份）</span>
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={privateCurrent}
-              onChange={(event) => setPrivateCurrent(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
-            />
+            <span className="text-[11px] text-slate-500">邮箱验证码（发送到 {me.email}）</span>
+            <div className="mt-1 flex gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={privateCode}
+                onChange={(event) => setPrivateCode(event.target.value.replace(/\D/g, ''))}
+                placeholder="6 位验证码"
+                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm tracking-[0.25em] text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              />
+              <button
+                type="button"
+                disabled={privateCodeBusy}
+                onClick={() => void sendPrivateCode()}
+                className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+              >
+                {privateCodeBusy ? '发送中…' : '发送验证码'}
+              </button>
+            </div>
           </label>
           <label className="block">
             <span className="text-[11px] text-slate-500">短密码（4–8 位数字）</span>
             <input
-              type="password"
+              type={maskPrivatePin ? 'text' : 'password'}
               inputMode="numeric"
               maxLength={8}
-              autoComplete="new-password"
+              autoComplete={maskPrivatePin ? 'off' : 'new-password'}
+              name="shiqu-private-pin-settings"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-form-type="other"
               value={privatePin}
               onChange={(event) => setPrivatePin(event.target.value.replace(/\D/g, ''))}
               placeholder={privateStatus?.hasPassword ? '输入新的短密码' : '例如 4–8 位数字'}
+              style={maskPrivatePin ? ({ WebkitTextSecurity: 'disc' } as React.CSSProperties) : undefined}
               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
             />
           </label>
@@ -681,7 +727,7 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={privateBusy}
+            disabled={privateBusy || !privateCode || !privatePin}
             onClick={() => void savePrivatePassword()}
             className="rounded-lg bg-sky-500 px-4 py-1.5 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
           >
@@ -690,7 +736,7 @@ export default function SettingsView({ me, onMeChange }: { me: Me; onMeChange: (
           {privateStatus?.hasPassword && (
             <button
               type="button"
-              disabled={privateBusy || !privateCurrent}
+              disabled={privateBusy || !privateCode}
               onClick={() => void removePrivatePassword()}
               className="rounded-lg border border-rose-500/30 px-4 py-1.5 text-xs text-rose-600 hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300"
             >

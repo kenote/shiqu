@@ -1,6 +1,8 @@
 import {
-  findUserById,
+  CodeError,
+  consumeCodes,
   getPrivatePasswordHash,
+  issueCode,
   hashPassword,
   lockPrivateSession,
   setPrivatePassword,
@@ -10,6 +12,7 @@ import {
 } from '@shiqu/core';
 import type { FastifyInstance } from 'fastify';
 import { ApiError } from '../lib/http.js';
+import { createMailer } from '../lib/mailer.js';
 import { requireUser } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
@@ -40,6 +43,14 @@ function recordFailure(userId: string): void {
 }
 
 export async function registerPrivateRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
+  const mailer = createMailer({
+    host: ctx.config.smtpHost,
+    port: ctx.config.smtpPort,
+    secure: ctx.config.smtpSecure,
+    user: ctx.config.smtpUser,
+    pass: ctx.config.smtpPass,
+    from: ctx.config.smtpFrom,
+  });
   app.get('/api/v1/private/status', async (request) => {
     const user = requireUser(request);
     const hash = await getPrivatePasswordHash(ctx.pool, user.id);
@@ -52,26 +63,56 @@ export async function registerPrivateRoutes(app: FastifyInstance, ctx: AppContex
     };
   });
 
+  app.post('/api/v1/private/email-code', async (request) => {
+    const user = requireUser(request);
+    if (!mailer.configured) {
+      throw new ApiError(503, 'smtp_not_configured', '邮件服务未配置，暂时不能设置私密文件夹密码');
+    }
+    try {
+      const code = await issueCode(ctx.pool, user.id, 'private_password', user.email);
+      await mailer.send(
+        user.email,
+        '石渠：设置私密文件夹密码',
+        `你的验证码是 ${code}，10 分钟内有效。\n验证码用于设置、修改或移除私密文件夹短密码。如果不是你本人操作，请忽略这封邮件。`,
+      );
+    } catch (err) {
+      if (err instanceof CodeError) throw new ApiError(429, err.code, err.message);
+      request.log.error({ err }, '发送私密文件夹密码验证码失败');
+      throw new ApiError(502, 'mail_failed', '验证码发送失败，请稍后再试');
+    }
+    return { ok: true, message: `验证码已发送到 ${user.email}` };
+  });
+
   app.post('/api/v1/private/password', async (request) => {
     const user = requireUser(request);
-    const body = request.body as { currentPassword?: unknown; newPassword?: unknown } | undefined;
-    const currentPassword = typeof body?.currentPassword === 'string' ? body.currentPassword : '';
+    const body = request.body as { code?: unknown; newPassword?: unknown } | undefined;
+    const code = typeof body?.code === 'string' ? body.code.trim() : '';
     if (body?.newPassword === undefined) {
       throw new ApiError(400, 'bad_request', 'newPassword 必填；传 null 表示移除短密码');
     }
+    if (!code) throw new ApiError(400, 'bad_code', '请先获取邮箱验证码');
     const newPassword = body.newPassword;
 
-    const account = await findUserById(ctx.pool, user.id);
-    if (!account || !(await verifyPassword(currentPassword, account.passwordHash))) {
-      throw new ApiError(401, 'bad_current_password', '登录密码不正确');
-    }
-
-    if (newPassword !== null && newPassword !== undefined && newPassword !== '') {
+    if (newPassword !== null && newPassword !== '') {
       if (typeof newPassword !== 'string' || !PIN_RE.test(newPassword)) {
         throw new ApiError(400, 'bad_private_password', '短密码必须是 4–8 位数字');
       }
-    } else {
-      // 空值 = 关闭私密文件夹密码
+    }
+
+    try {
+      const failed = await consumeCodes(ctx.pool, user.id, [
+        { purpose: 'private_password', code, target: user.email },
+      ]);
+      if (failed !== null) throw new ApiError(400, 'bad_code', '验证码不正确或已过期');
+    } catch (err) {
+      if (err instanceof CodeError) {
+        const status = err.code === 'too_many' ? 429 : 400;
+        throw new ApiError(status, err.code, err.message);
+      }
+      throw err;
+    }
+
+    if (newPassword === null || newPassword === '') {
       await setPrivatePassword(ctx.pool, user.id, null);
       failures.delete(user.id);
       void writeAudit(ctx.pool, {

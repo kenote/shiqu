@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { sha256Hex } from '../auth/password.js';
 import type { Pool } from '../db.js';
 
-export type CodePurpose = 'password' | 'email' | 'email_old' | 'email_new' | 'password_reset';
+export type CodePurpose = 'password' | 'email' | 'email_old' | 'email_new' | 'password_reset' | 'private_password';
 
 export class CodeError extends Error {
   override name = 'CodeError';
