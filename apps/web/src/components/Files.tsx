@@ -8,7 +8,15 @@ import {
   type PrivateStatus,
   type TrashItem,
 } from '../lib/api.js';
-import { formatBytes, formatDate, uploadFile } from '../lib/upload.js';
+import {
+  formatBytes,
+  formatDate,
+  forgetPendingUpload,
+  listPendingUploads,
+  uploadFile,
+  uploadFingerprint,
+  type ResumeRecord,
+} from '../lib/upload.js';
 import ConfirmModal from './ConfirmModal.js';
 import ContextMenu, { type MenuItem } from './ContextMenu.js';
 import FileBrowser from './FileBrowser.js';
@@ -91,6 +99,7 @@ export default function Files({
   const [trash, setTrash] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [pendingUploads, setPendingUploads] = useState<ResumeRecord[]>([]);
   const [preview, setPreview] = useState<NodeDto | null>(null);
   const [extracting, setExtracting] = useState<{ name: string } | null>(null);
   const [extractMsg, setExtractMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -110,6 +119,8 @@ export default function Files({
   const queueRef = useRef<QueueItem[]>([]);
   const runningRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const resumeInputRef = useRef<HTMLInputElement>(null);
+  const filesByTaskRef = useRef(new Map<string, File>());
 
   useEffect(() => {
     localStorage.setItem(VIEW_MODE_KEY, mode);
@@ -134,6 +145,37 @@ export default function Files({
       alive = false;
     };
   }, []);
+
+  const refreshPendingUploads = useCallback(async () => {
+    const records = await listPendingUploads();
+    const active: ResumeRecord[] = [];
+    for (const record of records) {
+      try {
+        const upload = await api.getUpload(record.uploadId);
+        if (
+          (upload.status === 'active' || upload.status === 'assembling') &&
+          upload.size === record.size &&
+          upload.name === record.name
+        ) {
+          active.push({ ...record, received: upload.received.length, chunkCount: upload.chunkCount });
+        } else {
+          await forgetPendingUpload(record.key);
+        }
+      } catch (err) {
+        // 只有明确失效/过期才丢弃；网络抖动/5xx 保留记录，等恢复后还能续传
+        if (err instanceof ApiError && [400, 401, 404].includes(err.status)) {
+          await forgetPendingUpload(record.key);
+        } else {
+          active.push(record);
+        }
+      }
+    }
+    setPendingUploads(active);
+  }, []);
+
+  useEffect(() => {
+    void refreshPendingUploads();
+  }, [refreshPendingUploads]);
 
   const refresh = useCallback(async () => {
     try {
@@ -219,6 +261,7 @@ export default function Files({
           const result = await uploadFile(item.file, folderId, {
             onProgress: (sent) => updateTask(item.taskKey, { sent }),
           });
+          filesByTaskRef.current.delete(item.taskKey);
           updateTask(item.taskKey, {
             status: 'done',
             sent: item.file.size,
@@ -226,6 +269,7 @@ export default function Files({
             deduped: result.deduped,
           });
           await refresh();
+          void refreshPendingUploads();
           window.setTimeout(() => {
             setTasks((prev) => prev.filter((task) => task.key !== item.taskKey));
           }, 6000);
@@ -234,12 +278,13 @@ export default function Files({
             status: 'error',
             message: err instanceof Error ? err.message : '上传失败',
           });
+          void refreshPendingUploads();
         }
       }
     } finally {
       runningRef.current = false;
     }
-  }, [folderId, refresh, updateTask]);
+  }, [folderId, refresh, refreshPendingUploads, updateTask]);
 
   const enqueue = useCallback(
     (files: File[]) => {
@@ -252,14 +297,44 @@ export default function Files({
         status: 'waiting' as TaskStatus,
       }));
       setTasks((prev) => [...created, ...prev]);
+      setPendingUploads((prev) =>
+        prev.filter((item) => !files.some((file) => uploadFingerprint(file) === item.key)),
+      );
       files.forEach((file, index) => {
         const task = created[index];
-        if (task) queueRef.current.push({ file, taskKey: task.key });
+        if (task) {
+          filesByTaskRef.current.set(task.key, file);
+          queueRef.current.push({ file, taskKey: task.key });
+        }
       });
       void pump();
     },
     [pump],
   );
+
+  const retryTask = (task: Task) => {
+    const file = filesByTaskRef.current.get(task.key);
+    if (!file) return;
+    setPendingUploads((prev) => prev.filter((item) => item.key !== uploadFingerprint(file)));
+    updateTask(task.key, { status: 'waiting', message: undefined, sent: 0 });
+    queueRef.current.push({ file, taskKey: task.key });
+    void pump();
+  };
+
+  const resumeFiles = (files: File[]) => {
+    const matched = files.filter((file) =>
+      pendingUploads.some((item) => item.key === uploadFingerprint(file)),
+    );
+    if (matched.length === 0) {
+      setError('没有找到对应的未完成上传：请选择原文件（文件名、大小、修改时间需一致）');
+      return;
+    }
+    setError(null);
+    setPendingUploads((prev) =>
+      prev.filter((item) => !matched.some((file) => uploadFingerprint(file) === item.key)),
+    );
+    enqueue(matched);
+  };
 
   const act = async (fn: () => Promise<unknown>) => {
     await fn();
@@ -543,6 +618,52 @@ export default function Files({
             enqueue(Array.from(event.dataTransfer.files));
           }}
         >
+
+          {pendingUploads.length > 0 &&
+            (view === 'files' || (view === 'private' && !privateLocked)) && (
+              <div className="mx-4 mt-4 rounded-lg border border-sky-500/30 bg-sky-500/5 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="font-medium text-slate-800 dark:text-slate-200">
+                      有 {pendingUploads.length} 个未完成的上传
+                    </p>
+                    {pendingUploads.slice(0, 3).map((item) => (
+                      <p key={item.key} className="mt-0.5 text-slate-500">
+                        {item.name} · {formatBytes(item.size)} · 已传 {item.received}/{item.chunkCount} 片
+                      </p>
+                    ))}
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => resumeInputRef.current?.click()}
+                      className="rounded bg-sky-500 px-3 py-1 text-[11px] font-medium text-slate-950 hover:bg-sky-400"
+                    >
+                      选择原文件继续
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void Promise.all(
+                          pendingUploads.map(async (item) => {
+                            await api.abortUpload(item.uploadId).catch(() => {});
+                            await forgetPendingUpload(item.key);
+                          }),
+                        );
+                        setPendingUploads([]);
+                      }}
+                      className="rounded border border-slate-300 px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-900/5 dark:border-white/10 dark:hover:bg-white/5"
+                    >
+                      忽略
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-1 text-[10px] text-slate-500">
+                  刷新或重开页面后浏览器不会保留文件句柄，请选择同一个文件（名称、大小、修改时间一致）继续。
+                </p>
+              </div>
+            )}
+
           {error && (
             <p className="mx-4 mt-4 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-300">{error}</p>
           )}
@@ -766,6 +887,17 @@ export default function Files({
         }}
       />
 
+      <input
+        ref={resumeInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(event) => {
+          resumeFiles(Array.from(event.target.files ?? []));
+          event.target.value = '';
+        }}
+      />
+
       {tasks.length > 0 && (
         <div className="fixed bottom-4 right-4 z-30 w-80 overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-ink-900/95 shadow-2xl backdrop-blur">
           <div className="border-b border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
@@ -808,6 +940,25 @@ export default function Files({
                       style={{ width: `${task.status === 'error' ? 100 : percent}%` }}
                     />
                   </div>
+                  {task.status === 'error' && (
+                    <div className="mt-1 flex items-start justify-between gap-2">
+                      <p className="min-w-0 flex-1 break-words text-[10px] text-rose-600 dark:text-rose-300">
+                        {task.message ?? '上传失败'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => retryTask(task)}
+                        className="shrink-0 rounded border border-rose-500/30 px-2 py-0.5 text-[10px] text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
+                      >
+                        重试
+                      </button>
+                    </div>
+                  )}
+                  {task.status === 'done' && task.resumed !== undefined && task.resumed > 0 && (
+                    <p className="mt-1 text-[10px] text-emerald-600 dark:text-emerald-300">
+                      已续传 {formatBytes(task.resumed)}
+                    </p>
+                  )}
                 </div>
               );
             })}
