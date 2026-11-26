@@ -188,6 +188,13 @@ export async function uploadFile(
 
   handlers.onProgress?.(Math.min(uploadedBytes, totalBytes), totalBytes);
 
+  const inFlight = new Map<number, number>();
+  const reportProgress = () => {
+    let bytes = uploadedBytes;
+    for (const loaded of inFlight.values()) bytes += loaded;
+    handlers.onProgress?.(Math.min(bytes, totalBytes), totalBytes);
+  };
+
   let cursor = 0;
   const worker = async (): Promise<void> => {
     for (;;) {
@@ -199,11 +206,18 @@ export async function uploadFile(
       const start = idx * chunkSize;
       const end = Math.min(start + chunkSize, file.size);
       const blob = file.slice(start, end);
-      await uploadChunkWithRetry(current.id, idx, blob);
+      try {
+        await uploadChunkWithRetry(current.id, idx, blob, (loaded) => {
+          inFlight.set(idx, Math.min(loaded, blob.size));
+          reportProgress();
+        });
+      } finally {
+        inFlight.delete(idx);
+      }
 
       done.add(idx);
       uploadedBytes += end - start;
-      handlers.onProgress?.(Math.min(uploadedBytes, totalBytes), totalBytes);
+      reportProgress();
       await persist();
     }
   };
@@ -222,11 +236,16 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-async function uploadChunkWithRetry(uploadId: string, idx: number, blob: Blob): Promise<void> {
+async function uploadChunkWithRetry(
+  uploadId: string,
+  idx: number,
+  blob: Blob,
+  onProgress?: (loaded: number) => void,
+): Promise<void> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      await api.uploadChunk(uploadId, idx, blob);
+      await api.uploadChunk(uploadId, idx, blob, onProgress);
       return;
     } catch (err) {
       lastError = err;

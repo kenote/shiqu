@@ -595,27 +595,49 @@ export const api = {
       { method: 'POST' },
     ),
 
-  async uploadChunk(uploadId: string, idx: number, chunk: Blob): Promise<{ received: number[] }> {
-    const response = await fetch(
-      `/api/v1/uploads/${encodeURIComponent(uploadId)}/chunks/${idx}`,
-      {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/octet-stream' },
-        body: chunk,
-      },
-    );
-    if (response.status === 204) return { received: [] };
-    const text = await response.text();
-    const data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
-    if (!response.ok) {
-      throw new ApiError(
-        response.status,
-        String(data.error ?? 'chunk_failed'),
-        String(data.message ?? `分片上传失败（${response.status}）`),
-      );
-    }
-    return data as { received: number[] };
+  uploadChunk(
+    uploadId: string,
+    idx: number,
+    chunk: Blob,
+    onProgress?: (loaded: number) => void,
+  ): Promise<{ received: number[] }> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', `/api/v1/uploads/${encodeURIComponent(uploadId)}/chunks/${idx}`, true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('content-type', 'application/octet-stream');
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress?.(event.loaded);
+      };
+      xhr.onerror = () => reject(new ApiError(0, 'network_error', '网络中断，分片上传失败'));
+      xhr.onabort = () => reject(new ApiError(0, 'aborted', '上传已取消'));
+      xhr.onload = () => {
+        let data: Record<string, unknown> = {};
+        if (xhr.responseText) {
+          try {
+            data = JSON.parse(xhr.responseText) as Record<string, unknown>;
+          } catch {
+            // 非 JSON 响应（例如网关错误页）按状态码处理
+          }
+        }
+        if (xhr.status === 204) {
+          resolve({ received: [] });
+          return;
+        }
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(
+            new ApiError(
+              xhr.status,
+              String(data.error ?? 'chunk_failed'),
+              String(data.message ?? `分片上传失败（${xhr.status}）`),
+            ),
+          );
+          return;
+        }
+        resolve(data as { received: number[] });
+      };
+      xhr.send(chunk);
+    });
   },
 
   contentUrl: (node: NodeDto, download = false) =>

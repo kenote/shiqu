@@ -41,6 +41,7 @@ interface Task {
   sent: number;
   status: TaskStatus;
   message?: string;
+  speedBps?: number;
   resumed?: number;
   deduped?: boolean;
 }
@@ -121,6 +122,12 @@ export default function Files({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const resumeInputRef = useRef<HTMLInputElement>(null);
   const filesByTaskRef = useRef(new Map<string, File>());
+  const speedsRef = useRef(
+    new Map<
+      string,
+      { samples: Array<{ t: number; bytes: number }>; speed: number; lastRender: number }
+    >(),
+  );
 
   useEffect(() => {
     localStorage.setItem(VIEW_MODE_KEY, mode);
@@ -249,6 +256,27 @@ export default function Files({
     setTasks((prev) => prev.map((task) => (task.key === key ? { ...task, ...patch } : task)));
   }, []);
 
+  const trackProgress = useCallback(
+    (key: string, sent: number) => {
+      const now = performance.now();
+      const entry = speedsRef.current.get(key) ?? { samples: [], speed: 0, lastRender: 0 };
+      entry.samples.push({ t: now, bytes: sent });
+      entry.samples = entry.samples.filter((sample) => now - sample.t <= 3000);
+      const first = entry.samples[0];
+      if (first && now - first.t >= 500) {
+        const instant = (sent - first.bytes) / ((now - first.t) / 1000);
+        entry.speed = entry.speed > 0 ? entry.speed * 0.6 + instant * 0.4 : instant;
+      }
+      speedsRef.current.set(key, entry);
+      // 上传进度事件很密，UI 最多 6-7 次/秒刷新
+      if (now - entry.lastRender >= 150) {
+        entry.lastRender = now;
+        updateTask(key, { sent, speedBps: Math.max(0, entry.speed) });
+      }
+    },
+    [updateTask],
+  );
+
   const pump = useCallback(async () => {
     if (runningRef.current) return;
     runningRef.current = true;
@@ -259,12 +287,13 @@ export default function Files({
         updateTask(item.taskKey, { status: 'uploading' });
         try {
           const result = await uploadFile(item.file, folderId, {
-            onProgress: (sent) => updateTask(item.taskKey, { sent }),
+            onProgress: (sent) => trackProgress(item.taskKey, sent),
           });
           filesByTaskRef.current.delete(item.taskKey);
           updateTask(item.taskKey, {
             status: 'done',
             sent: item.file.size,
+            speedBps: 0,
             resumed: result.resumed,
             deduped: result.deduped,
           });
@@ -276,6 +305,7 @@ export default function Files({
         } catch (err) {
           updateTask(item.taskKey, {
             status: 'error',
+            speedBps: 0,
             message: err instanceof Error ? err.message : '上传失败',
           });
           void refreshPendingUploads();
@@ -284,7 +314,7 @@ export default function Files({
     } finally {
       runningRef.current = false;
     }
-  }, [folderId, refresh, refreshPendingUploads, updateTask]);
+  }, [folderId, refresh, refreshPendingUploads, trackProgress, updateTask]);
 
   const enqueue = useCallback(
     (files: File[]) => {
@@ -316,7 +346,8 @@ export default function Files({
     const file = filesByTaskRef.current.get(task.key);
     if (!file) return;
     setPendingUploads((prev) => prev.filter((item) => item.key !== uploadFingerprint(file)));
-    updateTask(task.key, { status: 'waiting', message: undefined, sent: 0 });
+    speedsRef.current.delete(task.key);
+    updateTask(task.key, { status: 'waiting', message: undefined, sent: 0, speedBps: 0 });
     queueRef.current.push({ file, taskKey: task.key });
     void pump();
   };
@@ -940,6 +971,12 @@ export default function Files({
                       style={{ width: `${task.status === 'error' ? 100 : percent}%` }}
                     />
                   </div>
+                  {task.status === 'uploading' && (
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      {formatBytes(task.sent)} / {formatBytes(task.size)}
+                      {task.speedBps && task.speedBps > 0 ? ` · ${formatBytes(task.speedBps)}/s` : ''}
+                    </p>
+                  )}
                   {task.status === 'error' && (
                     <div className="mt-1 flex items-start justify-between gap-2">
                       <p className="min-w-0 flex-1 break-words text-[10px] text-rose-600 dark:text-rose-300">
