@@ -13,6 +13,7 @@ import {
   formatDate,
   forgetPendingUpload,
   listPendingUploads,
+  UploadPausedError,
   uploadFile,
   uploadFingerprint,
   type ResumeRecord,
@@ -32,7 +33,7 @@ import SharesView from './SharesView.js';
 import TopBar from './TopBar.js';
 import { DownloadIcon, FolderIcon, LockIcon, MenuIcon, TrashIcon } from './icons.js';
 
-type TaskStatus = 'waiting' | 'uploading' | 'done' | 'error';
+type TaskStatus = 'waiting' | 'uploading' | 'paused' | 'done' | 'error';
 
 interface Task {
   key: string;
@@ -41,6 +42,7 @@ interface Task {
   sent: number;
   status: TaskStatus;
   message?: string;
+  uploadId?: string;
   speedBps?: number;
   resumed?: number;
   deduped?: boolean;
@@ -128,6 +130,8 @@ export default function Files({
       { samples: Array<{ t: number; bytes: number }>; speed: number; lastRender: number }
     >(),
   );
+  const controllersRef = useRef(new Map<string, AbortController>());
+  const deletedTasksRef = useRef(new Set<string>());
 
   useEffect(() => {
     localStorage.setItem(VIEW_MODE_KEY, mode);
@@ -284,11 +288,24 @@ export default function Files({
       for (;;) {
         const item = queueRef.current.shift();
         if (!item) break;
-        updateTask(item.taskKey, { status: 'uploading' });
+        if (deletedTasksRef.current.has(item.taskKey)) continue;
+        const controller = new AbortController();
+        controllersRef.current.set(item.taskKey, controller);
+        updateTask(item.taskKey, { status: 'uploading', message: undefined });
         try {
-          const result = await uploadFile(item.file, folderId, {
-            onProgress: (sent) => trackProgress(item.taskKey, sent),
-          });
+          const result = await uploadFile(
+            item.file,
+            folderId,
+            {
+              onProgress: (sent) => trackProgress(item.taskKey, sent),
+              onSession: (session) => updateTask(item.taskKey, { uploadId: session.id }),
+            },
+            3,
+            controller.signal,
+          );
+          // 旧任务被暂停/删除后，新的同名任务可能已经启动，别覆盖新状态
+          if (controllersRef.current.get(item.taskKey) !== controller) continue;
+          controllersRef.current.delete(item.taskKey);
           filesByTaskRef.current.delete(item.taskKey);
           updateTask(item.taskKey, {
             status: 'done',
@@ -303,6 +320,16 @@ export default function Files({
             setTasks((prev) => prev.filter((task) => task.key !== item.taskKey));
           }, 6000);
         } catch (err) {
+          if (controllersRef.current.get(item.taskKey) !== controller) continue;
+          controllersRef.current.delete(item.taskKey);
+          if (deletedTasksRef.current.has(item.taskKey)) {
+            deletedTasksRef.current.delete(item.taskKey);
+            continue;
+          }
+          if (err instanceof UploadPausedError) {
+            updateTask(item.taskKey, { status: 'paused', speedBps: 0 });
+            continue;
+          }
           updateTask(item.taskKey, {
             status: 'error',
             speedBps: 0,
@@ -342,7 +369,15 @@ export default function Files({
     [pump],
   );
 
-  const retryTask = (task: Task) => {
+  const pauseTask = (task: Task) => {
+    controllersRef.current.get(task.key)?.abort();
+    controllersRef.current.delete(task.key);
+    queueRef.current = queueRef.current.filter((item) => item.taskKey !== task.key);
+    speedsRef.current.delete(task.key);
+    updateTask(task.key, { status: 'paused', speedBps: 0 });
+  };
+
+  const resumeTask = (task: Task) => {
     const file = filesByTaskRef.current.get(task.key);
     if (!file) return;
     setPendingUploads((prev) => prev.filter((item) => item.key !== uploadFingerprint(file)));
@@ -350,6 +385,23 @@ export default function Files({
     updateTask(task.key, { status: 'waiting', message: undefined, sent: 0, speedBps: 0 });
     queueRef.current.push({ file, taskKey: task.key });
     void pump();
+  };
+
+  const deleteTask = (task: Task) => {
+    deletedTasksRef.current.add(task.key);
+    controllersRef.current.get(task.key)?.abort();
+    controllersRef.current.delete(task.key);
+    queueRef.current = queueRef.current.filter((item) => item.taskKey !== task.key);
+    const file = filesByTaskRef.current.get(task.key);
+    filesByTaskRef.current.delete(task.key);
+    speedsRef.current.delete(task.key);
+    if (file) {
+      const key = uploadFingerprint(file);
+      void forgetPendingUpload(key);
+      setPendingUploads((prev) => prev.filter((item) => item.key !== key));
+    }
+    if (task.uploadId) void api.abortUpload(task.uploadId).catch(() => {});
+    setTasks((prev) => prev.filter((item) => item.key !== task.key));
   };
 
   const resumeFiles = (files: File[]) => {
@@ -933,6 +985,9 @@ export default function Files({
         <div className="fixed bottom-4 right-4 z-30 w-80 overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-ink-900/95 shadow-2xl backdrop-blur">
           <div className="border-b border-slate-200 dark:border-white/10 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
             传输列表 · {tasks.filter((task) => task.status === 'uploading').length} 进行中
+            {tasks.some((task) => task.status === 'paused')
+              ? ` · ${tasks.filter((task) => task.status === 'paused').length} 已暂停`
+              : ''}
           </div>
           <div className="max-h-64 overflow-auto">
             {tasks.map((task) => {
@@ -952,11 +1007,13 @@ export default function Files({
                     >
                       {task.status === 'error'
                         ? '失败'
-                        : task.status === 'done'
-                          ? task.deduped
-                            ? '秒传'
-                            : '完成'
-                          : `${percent.toFixed(0)}%`}
+                        : task.status === 'paused'
+                          ? '已暂停'
+                          : task.status === 'done'
+                            ? task.deduped
+                              ? '秒传'
+                              : '完成'
+                            : `${percent.toFixed(0)}%`}
                     </span>
                   </div>
                   <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10">
@@ -964,31 +1021,67 @@ export default function Files({
                       className={`h-full ${
                         task.status === 'error'
                           ? 'bg-rose-400'
-                          : task.status === 'done'
-                            ? 'bg-emerald-400'
-                            : 'bg-sky-500'
+                          : task.status === 'paused'
+                            ? 'bg-amber-400'
+                            : task.status === 'done'
+                              ? 'bg-emerald-400'
+                              : 'bg-sky-500'
                       }`}
                       style={{ width: `${task.status === 'error' ? 100 : percent}%` }}
                     />
                   </div>
-                  {task.status === 'uploading' && (
+                  {(task.status === 'uploading' || task.status === 'paused') && (
                     <p className="mt-1 text-[10px] text-slate-500">
                       {formatBytes(task.sent)} / {formatBytes(task.size)}
-                      {task.speedBps && task.speedBps > 0 ? ` · ${formatBytes(task.speedBps)}/s` : ''}
+                      {task.status === 'uploading' && task.speedBps && task.speedBps > 0
+                        ? ` · ${formatBytes(task.speedBps)}/s`
+                        : ''}
                     </p>
                   )}
-                  {task.status === 'error' && (
+                  {(task.status === 'error' || task.status === 'paused' || task.status === 'waiting' || task.status === 'uploading') && (
                     <div className="mt-1 flex items-start justify-between gap-2">
-                      <p className="min-w-0 flex-1 break-words text-[10px] text-rose-600 dark:text-rose-300">
-                        {task.message ?? '上传失败'}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => retryTask(task)}
-                        className="shrink-0 rounded border border-rose-500/30 px-2 py-0.5 text-[10px] text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
+                      <p
+                        className={`min-w-0 flex-1 break-words text-[10px] ${
+                          task.status === 'error'
+                            ? 'text-rose-600 dark:text-rose-300'
+                            : 'text-slate-500'
+                        }`}
                       >
-                        重试
-                      </button>
+                        {task.status === 'error'
+                          ? (task.message ?? '上传失败')
+                          : task.status === 'paused'
+                            ? '已暂停，点继续恢复'
+                            : task.status === 'waiting'
+                              ? '等待上传'
+                              : ''}
+                      </p>
+                      <div className="flex shrink-0 gap-1">
+                        {(task.status === 'uploading' || task.status === 'waiting') && (
+                          <button
+                            type="button"
+                            onClick={() => pauseTask(task)}
+                            className="rounded border border-slate-300 px-2 py-0.5 text-[10px] text-slate-600 hover:bg-slate-900/5 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+                          >
+                            暂停
+                          </button>
+                        )}
+                        {(task.status === 'paused' || task.status === 'error') && (
+                          <button
+                            type="button"
+                            onClick={() => resumeTask(task)}
+                            className="rounded border border-sky-500/30 px-2 py-0.5 text-[10px] text-sky-600 hover:bg-sky-500/10 dark:text-sky-300"
+                          >
+                            {task.status === 'error' ? '重试' : '继续'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => deleteTask(task)}
+                          className="rounded border border-rose-500/30 px-2 py-0.5 text-[10px] text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"
+                        >
+                          删除
+                        </button>
+                      </div>
                     </div>
                   )}
                   {task.status === 'done' && task.resumed !== undefined && task.resumed > 0 && (

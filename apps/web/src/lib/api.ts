@@ -589,10 +589,10 @@ export const api = {
   abortUpload: (id: string) =>
     request<null>(`/api/v1/uploads/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
-  completeUpload: (id: string) =>
+  completeUpload: (id: string, signal?: AbortSignal) =>
     request<{ nodeId: string; sha256: string; deduped: boolean; node: NodeDto }>(
       `/api/v1/uploads/${encodeURIComponent(id)}/complete`,
-      { method: 'POST' },
+      { method: 'POST', signal },
     ),
 
   uploadChunk(
@@ -600,18 +600,33 @@ export const api = {
     idx: number,
     chunk: Blob,
     onProgress?: (loaded: number) => void,
+    signal?: AbortSignal,
   ): Promise<{ received: number[] }> {
     return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(new ApiError(0, 'aborted', '上传已暂停'));
+        return;
+      }
       const xhr = new XMLHttpRequest();
+      const onAbort = () => xhr.abort();
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const cleanup = () => signal?.removeEventListener('abort', onAbort);
       xhr.open('PUT', `/api/v1/uploads/${encodeURIComponent(uploadId)}/chunks/${idx}`, true);
       xhr.withCredentials = true;
       xhr.setRequestHeader('content-type', 'application/octet-stream');
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) onProgress?.(event.loaded);
       };
-      xhr.onerror = () => reject(new ApiError(0, 'network_error', '网络中断，分片上传失败'));
-      xhr.onabort = () => reject(new ApiError(0, 'aborted', '上传已取消'));
+      xhr.onerror = () => {
+        cleanup();
+        reject(new ApiError(0, 'network_error', '网络中断，分片上传失败'));
+      };
+      xhr.onabort = () => {
+        cleanup();
+        reject(new ApiError(0, 'aborted', '上传已暂停'));
+      };
       xhr.onload = () => {
+        cleanup();
         let data: Record<string, unknown> = {};
         if (xhr.responseText) {
           try {

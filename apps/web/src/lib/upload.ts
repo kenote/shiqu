@@ -107,6 +107,13 @@ async function deleteRecord(key: string): Promise<void> {
   });
 }
 
+export class UploadPausedError extends Error {
+  override name = 'UploadPausedError';
+  constructor() {
+    super('上传已暂停');
+  }
+}
+
 export interface UploadHandlers {
   onProgress?: (uploadedBytes: number, totalBytes: number) => void;
   onSession?: (session: UploadSession) => void;
@@ -127,7 +134,9 @@ export async function uploadFile(
   parentId: string | null,
   handlers: UploadHandlers = {},
   concurrency = 3,
+  signal?: AbortSignal,
 ): Promise<UploadOutcome> {
+  if (signal?.aborted) throw new UploadPausedError();
   const key = uploadFingerprint(file);
 
   let session: UploadSession | null = null;
@@ -202,15 +211,22 @@ export async function uploadFile(
       cursor += 1;
       const idx = missing[next];
       if (idx === undefined) return;
+      if (signal?.aborted) throw new UploadPausedError();
 
       const start = idx * chunkSize;
       const end = Math.min(start + chunkSize, file.size);
       const blob = file.slice(start, end);
       try {
-        await uploadChunkWithRetry(current.id, idx, blob, (loaded) => {
-          inFlight.set(idx, Math.min(loaded, blob.size));
-          reportProgress();
-        });
+        await uploadChunkWithRetry(
+          current.id,
+          idx,
+          blob,
+          (loaded) => {
+            inFlight.set(idx, Math.min(loaded, blob.size));
+            reportProgress();
+          },
+          signal,
+        );
       } finally {
         inFlight.delete(idx);
       }
@@ -225,7 +241,13 @@ export async function uploadFile(
   await Promise.all(Array.from({ length: Math.min(concurrency, missing.length || 1) }, () => worker()));
 
   // 网络抖动重试：简单的指数退避，避免一个分片失败就让整个文件从头传
-  const result = await api.completeUpload(current.id);
+  let result: Awaited<ReturnType<typeof api.completeUpload>>;
+  try {
+    result = await api.completeUpload(current.id, signal);
+  } catch (err) {
+    if (signal?.aborted) throw new UploadPausedError();
+    throw err;
+  }
   await deleteRecord(key);
   handlers.onProgress?.(totalBytes, totalBytes);
 
@@ -241,13 +263,16 @@ async function uploadChunkWithRetry(
   idx: number,
   blob: Blob,
   onProgress?: (loaded: number) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (signal?.aborted) throw new UploadPausedError();
     try {
-      await api.uploadChunk(uploadId, idx, blob, onProgress);
+      await api.uploadChunk(uploadId, idx, blob, onProgress, signal);
       return;
     } catch (err) {
+      if (signal?.aborted) throw new UploadPausedError();
       lastError = err;
       const status = err instanceof ApiError ? err.status : 0;
       const retryable =
