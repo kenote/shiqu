@@ -206,3 +206,13 @@ shiqu/
 
 - [开发文档 v0.3](docs/个人云盘-开发文档-v0.3.md) —— 唯一规格
 - [v0.2 技术评审](docs/个人云盘-v0.2-技术评审.md) —— 问题清单与修订依据
+
+## License
+
+Copyright (C) 2026 shiqu contributors
+
+本项目采用 **GNU Affero General Public License v3.0 (AGPL-3.0-only)** 授权，完整条款见 [LICENSE](LICENSE)。
+
+- 可以自由使用、修改、自托管和分发
+- 如果修改后通过网络向用户提供服务，需要按 AGPL 向这些用户提供对应源码
+- AGPL 不允许把修改后的代码闭源分发；如有闭源商业需求，需要另行获得授权

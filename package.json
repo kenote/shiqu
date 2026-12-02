@@ -2,6 +2,7 @@
   "name": "shiqu",
   "version": "0.0.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "description": "石渠 —— 个人云盘：内容寻址存储 + WebDAV + 离线下载",
   "packageManager": "pnpm@10.26.1",
