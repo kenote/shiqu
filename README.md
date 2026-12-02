@@ -1,5 +1,7 @@
 # 石渠 / Shiqu
 
+[![CI](https://github.com/kenote/shiqu/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kenote/shiqu/actions/workflows/ci.yml)
+
 个人云盘。取自汉代皇家藏书阁「石渠阁」——语义就是"个人收藏的档案库"。
 
 内容寻址存储 + WebDAV + 离线下载（aria2 / yt-dlp），单用户，自托管。
