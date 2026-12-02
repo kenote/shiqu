@@ -7,7 +7,7 @@ services:
     build:
       context: ..
       dockerfile: docker/api.Dockerfile
-    image: shiqu-api:prod
+    image: ${SHIQ_API_IMAGE:-shiqu-api:prod}
     container_name: shiqu-api
     restart: unless-stopped
     ports:
@@ -62,7 +62,7 @@ services:
     build:
       context: ..
       dockerfile: docker/downloader.Dockerfile
-    image: shiqu-downloader:prod
+    image: ${SHIQ_DOWNLOADER_IMAGE:-shiqu-downloader:prod}
     container_name: shiqu-downloader
     restart: unless-stopped
     environment:

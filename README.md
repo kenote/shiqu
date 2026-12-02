@@ -67,6 +67,21 @@ docker pull ghcr.io/kenote/shiqu-downloader:latest
 
 首次发布后，如果仓库是 public，建议在 GitHub 的两个 package 设置里把可见性改成 Public，否则拉取需要 `docker login ghcr.io`。
 
+用 GHCR 镜像部署时，在服务器 `.env` 设置：
+
+```bash
+SHIQ_API_IMAGE=ghcr.io/kenote/shiqu-api:latest
+SHIQ_DOWNLOADER_IMAGE=ghcr.io/kenote/shiqu-downloader:latest
+```
+
+然后走 `--pull` 模式，不在服务器上构建：
+
+```bash
+./scripts/deploy-server.sh your-server --pull
+```
+
+本地 compose 同样支持这两个环境变量；默认仍使用本地 `build`。
+
 ## 快速开始
 
 ```bash

@@ -3,6 +3,7 @@
 #
 #   ./scripts/deploy-server.sh your-server
 #   ./scripts/deploy-server.sh your-server --no-build
+#   ./scripts/deploy-server.sh your-server --pull
 #
 # 访问方式（默认只绑 127.0.0.1，ufw 不放行 8080）：
 #   ssh -L 8080:127.0.0.1:8080 your-server
@@ -12,7 +13,13 @@ set -Eeuo pipefail
 HOST="${1:-${SHIQ_HOST:-your-server}}"
 REMOTE="${REMOTE_DIR:-/mnt/data/shiqu}"
 BUILD_FLAG="--build"
-[ "${2:-}" = "--no-build" ] && BUILD_FLAG=""
+PULL_IMAGES=0
+case "${2:-}" in
+  --no-build) BUILD_FLAG="" ;;
+  --pull) BUILD_FLAG=""; PULL_IMAGES=1 ;;
+  "") ;;
+  *) echo "用法：$0 <ssh-host> [--no-build|--pull]" >&2; exit 2 ;;
+esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -29,7 +36,7 @@ rsync -az --delete -e "ssh -o ConnectTimeout=30 -o ServerAliveInterval=10" \
   "$ROOT/" "$HOST:$REMOTE/app/"
 
 echo "[deploy] 远端生成配置（已存在则保留）"
-ssh "${SSH_OPTS[@]}" "$HOST" "REMOTE=$REMOTE BUILD_FLAG='$BUILD_FLAG' bash -s" <<'REMOTE_SCRIPT'
+ssh "${SSH_OPTS[@]}" "$HOST" "REMOTE=$REMOTE BUILD_FLAG='$BUILD_FLAG' PULL_IMAGES='$PULL_IMAGES' bash -s" <<'REMOTE_SCRIPT'
 set -Eeuo pipefail
 cd "$REMOTE/app"
 ENV_FILE="$REMOTE/app/.env"
@@ -66,7 +73,13 @@ else
 fi
 
 cd "$REMOTE/app"
-docker compose --env-file "$ENV_FILE" -f deploy/compose.server.yaml up -d $BUILD_FLAG
+if [ "$PULL_IMAGES" = "1" ]; then
+  echo "[deploy] 拉取 GHCR 镜像（需先在 .env 设置 SHIQ_API_IMAGE / SHIQ_DOWNLOADER_IMAGE）"
+  docker compose --env-file "$ENV_FILE" -f deploy/compose.server.yaml pull api downloader
+  docker compose --env-file "$ENV_FILE" -f deploy/compose.server.yaml up -d
+else
+  docker compose --env-file "$ENV_FILE" -f deploy/compose.server.yaml up -d $BUILD_FLAG
+fi
 docker compose --env-file "$ENV_FILE" -f deploy/compose.server.yaml ps
 REMOTE_SCRIPT
 
