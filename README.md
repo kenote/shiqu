@@ -1,6 +1,6 @@
 # 石渠 / Shiqu
 
-[![CI](https://github.com/kenote/shiqu/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kenote/shiqu/actions/workflows/ci.yml)
+[![CI](https://github.com/kenote/shiqu/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kenote/shiqu/actions/workflows/ci.yml) [![Docker](https://github.com/kenote/shiqu/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/kenote/shiqu/actions/workflows/docker.yml)
 
 个人云盘。取自汉代皇家藏书阁「石渠阁」——语义就是"个人收藏的档案库"。
 
@@ -53,6 +53,19 @@ ffmpeg 合流；进度同样走 SSE；视频缩略图由 downloader 里的 ffmpe
 ```
 
 细节见 [docs/server-deploy.md](docs/server-deploy.md)。
+
+## 容器镜像
+
+推送到 `main`、推送 `v*` tag 或手动触发时，GitHub Actions 自动构建并推送到 GHCR：
+
+```bash
+docker pull ghcr.io/kenote/shiqu-api:latest
+docker pull ghcr.io/kenote/shiqu-downloader:latest
+```
+
+也提供 `sha-<commit>`、分支名和 `v1.2.3` / `1.2` 等 tag（`v*` tag 时）。镜像默认仅 `linux/amd64`；数据库可用 `postgres:17`。
+
+首次发布后，如果仓库是 public，建议在 GitHub 的两个 package 设置里把可见性改成 Public，否则拉取需要 `docker login ghcr.io`。
 
 ## 快速开始
 
