@@ -1,6 +1,6 @@
 # 服务器部署（阶段 A）
 
-目标机：**Hermas**（104.204.69.177，Ubuntu 24.04 / x86_64 / Docker Compose v5）。
+目标机：**your-server**（公网 IP、Ubuntu 24.04 / x86_64 / Docker Compose v5）。
 不启用域名与 TLS，8080 只绑 `127.0.0.1`，通过 SSH 隧道访问。
 
 ## 目录
@@ -17,8 +17,8 @@
 
 ```bash
 # 本地仓库根目录
-./scripts/deploy-server.sh Hermas          # 同步 + 构建 + 起服务
-./scripts/deploy-server.sh Hermas --no-build   # 只同步代码并重启
+./scripts/deploy-server.sh your-server          # 同步 + 构建 + 起服务
+./scripts/deploy-server.sh your-server --no-build   # 只同步代码并重启
 ```
 
 脚本行为：
@@ -29,7 +29,7 @@
 
 ## 访问
 
-**已启用 TLS**：<https://shiqu.kenote.site>（Let's Encrypt 证书，自动续期）。
+**已启用 TLS**：<https://shiqu.example.com>（Let's Encrypt 证书，自动续期）。
 Caddy 反代 `172.17.0.1:8080`（docker0 网关的静态地址，不依赖容器名解析），
 api 同时绑 `127.0.0.1:8080` 与 `172.17.0.1:8080`。
 
@@ -39,7 +39,7 @@ api 同时绑 `127.0.0.1:8080` 与 `172.17.0.1:8080`。
 调试用途：
 
 ```bash
-ssh -L 8080:127.0.0.1:8080 Hermas
+ssh -L 8080:127.0.0.1:8080 your-server
 # http://127.0.0.1:8080 只适合看 /healthz /metrics；
 # 因为 COOKIE_SECURE=true，http 下浏览器登录不会保留会话
 ```
@@ -48,14 +48,14 @@ ssh -L 8080:127.0.0.1:8080 Hermas
 `SHIQ_ADMIN_PASSWORD`。改密：
 
 ```bash
-ssh Hermas 'docker exec shiqu-api node apps/api/dist/cli.js user passwd \
+ssh your-server 'docker exec shiqu-api node apps/api/dist/cli.js user passwd \
   --email admin@shiqu.local --password "新密码"'
 ```
 
 ## 常用运维
 
 ```bash
-ssh Hermas
+ssh your-server
 cd /mnt/data/shiqu/app
 
 # 状态 / 日志
@@ -87,7 +87,7 @@ curl -s http://127.0.0.1:8080/metrics
 
 ## 阶段 B：上公网（TLS）— 已完成
 
-已上线：`shiqu.kenote.site → 104.204.69.177`，证书由 Caddy 自动签发。
+已上线：`shiqu.example.com → your-server-ip`，证书由 Caddy 自动签发。
 下面是当时的操作记录，重装/迁移时照做。
 
 1) **放行端口**
@@ -99,11 +99,11 @@ ufw allow 80/tcp && ufw allow 443/tcp
 2) **加 Caddy 站点块**
 
 仓库里的 `deploy/Caddyfile` 已用 `caddy validate` 验过。把 `{$SHIQ_DOMAIN}` 换成真实域名后追加到
-宿主的 Caddyfile（`/mnt/data/openmausbot/Caddyfile`）：
+宿主的 Caddyfile（`/etc/caddy/Caddyfile`）：
 
 ```bash
-sed 's/{$SHIQ_DOMAIN}/shiqu.kenote.site/' deploy/Caddyfile >> /mnt/data/openmausbot/Caddyfile
-docker exec openmausbot-caddy-1 caddy reload --config /etc/caddy/Caddyfile
+sed 's/{$SHIQ_DOMAIN}/shiqu.example.com/' deploy/Caddyfile >> /etc/caddy/Caddyfile
+docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
 注意：OpenMausBot 安装器可能重写那个 Caddyfile，升级后要检查这段还在不在。
@@ -122,7 +122,7 @@ COOKIE_SECURE=true
 4) **必须回归的检查**
 
 ```bash
-curl -sI https://shiqu.kenote.site/api/v1/nodes/<id>/content -b cookie.txt |   grep -iE 'HTTP/|accept-ranges|etag|content-encoding'
+curl -sI https://shiqu.example.com/api/v1/nodes/<id>/content -b cookie.txt |   grep -iE 'HTTP/|accept-ranges|etag|content-encoding'
 # 期望：Accept-Ranges: bytes、强 ETag、没有 Content-Encoding
 ```
 
@@ -130,9 +130,9 @@ curl -sI https://shiqu.kenote.site/api/v1/nodes/<id>/content -b cookie.txt |   g
 
 5) **客户端验收**
 
-- Windows 资源管理器：`https://shiqu.kenote.site/dav`，用户名 + 应用专用密码；注意 50MB 单文件上限
-- macOS Finder：`https://shiqu.kenote.site/dav`
-- rclone：`--webdav-url https://shiqu.kenote.site/dav`
+- Windows 资源管理器：`https://shiqu.example.com/dav`，用户名 + 应用专用密码；注意 50MB 单文件上限
+- macOS Finder：`https://shiqu.example.com/dav`
+- rclone：`--webdav-url https://shiqu.example.com/dav`
 
 ## 已知限制
 

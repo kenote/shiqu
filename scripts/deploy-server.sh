@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # 部署石渠到服务器：rsync 代码 → 远端构建 → compose 起服务。
 #
-#   ./scripts/deploy-server.sh Hermas
-#   ./scripts/deploy-server.sh Hermas --no-build
+#   ./scripts/deploy-server.sh your-server
+#   ./scripts/deploy-server.sh your-server --no-build
 #
 # 访问方式（默认只绑 127.0.0.1，ufw 不放行 8080）：
-#   ssh -L 8080:127.0.0.1:8080 Hermas
+#   ssh -L 8080:127.0.0.1:8080 your-server
 #   浏览器打开 http://127.0.0.1:8080
 set -Eeuo pipefail
 
-HOST="${1:-Hermas}"
+HOST="${1:-${SHIQ_HOST:-your-server}}"
 REMOTE="${REMOTE_DIR:-/mnt/data/shiqu}"
 BUILD_FLAG="--build"
 [ "${2:-}" = "--no-build" ] && BUILD_FLAG=""
@@ -75,6 +75,6 @@ echo "[deploy] 健康检查"
 ssh "${SSH_OPTS[@]}" "$HOST" 'sleep 5; curl -s -o /dev/null -w "health=%{http_code}\n" http://127.0.0.1:8080/healthz || true'
 
 echo
-echo "访问：https://shiqu.kenote.site（阶段 B，Caddy + TLS）"
+echo "访问：https://shiqu.example.com（阶段 B，Caddy + TLS）"
 echo "调试：ssh -L 8080:127.0.0.1:8080 $HOST"
 echo "注意：已开 COOKIE_SECURE，用 http 隧道登录不会保留会话，只能在 https 下用浏览器。"
