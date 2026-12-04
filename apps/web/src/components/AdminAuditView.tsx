@@ -101,7 +101,7 @@ export default function AdminAuditView({ me }: { me: Me }) {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-5">
       <div className="rounded-xl border border-slate-200 bg-white/80 p-5 dark:border-white/10 dark:bg-ink-900/50">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-white">{tr('用户活动日志')}</h2>
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-white">{tr('活动日志')}</h2>
         <p className="mt-1 text-[11px] text-slate-500">
           {tr('仅系统所有者可见。按时间倒序记录登录、上传、下载、文件操作、分享和管理操作。')}
         </p>

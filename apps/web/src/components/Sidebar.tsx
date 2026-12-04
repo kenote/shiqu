@@ -63,7 +63,7 @@ export default function Sidebar({
         {me.isOwner &&
         <button type="button" onClick={() => onView('audit')} className={item(view === 'audit')}>
             <ActivityIcon />
-            {tr("用户活动日志")}
+            {tr("活动日志")}
           </button>
         }
         <button type="button" onClick={() => onView('settings')} className={item(view === 'settings')}>

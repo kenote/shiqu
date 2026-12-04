@@ -473,7 +473,7 @@ export const en: Record<string, string> = {
   "已启用": 'Enabled',
   "{0} 状态已更新：{1}": "{0} status updated: {1}",
   "仅系统所有者可见": 'Visible to the system owner only.',
-  "用户活动日志": 'User activity log',
+  "活动日志": 'Activity log',
   "仅系统所有者可见。按时间倒序记录登录、上传、下载、文件操作、分享和管理操作。": 'Visible to the system owner only. Shows sign-ins, uploads, downloads, file operations, sharing and admin actions, newest first.',
   "用户": 'User',
   "全部用户": 'All users',

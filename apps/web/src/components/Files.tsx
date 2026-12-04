@@ -513,7 +513,7 @@ export default function Files({
     shares: tr("分享"),
     downloads: tr("离线下载"),
     settings: tr("设置"),
-    audit: tr("用户活动日志")
+    audit: tr("活动日志")
   };
 
   const toggle = (id: string) => {

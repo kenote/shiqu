@@ -54,7 +54,7 @@ export default function TopBar({
         view === 'settings' ?
         <span className="px-1.5 py-1 text-slate-800 dark:text-slate-200">{tr("设置")}</span> :
         view === 'audit' ?
-        <span className="px-1.5 py-1 text-slate-800 dark:text-slate-200">{tr("用户活动日志")}</span> :
+        <span className="px-1.5 py-1 text-slate-800 dark:text-slate-200">{tr("活动日志")}</span> :
 
         <button
           type="button"
