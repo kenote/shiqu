@@ -144,7 +144,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     trashRetentionDays: readInt(env, 'TRASH_RETENTION_DAYS', 30, { min: 1, max: 3650 }),
     downloadGlobalLimit: readInt(env, 'DOWNLOAD_GLOBAL_LIMIT', 3, { min: 1, max: 20 }),
     downloadUserLimit: readInt(env, 'DOWNLOAD_USER_LIMIT', 2, { min: 1, max: 20 }),
-    downloadMetadataTimeoutSeconds: readInt(env, 'DOWNLOAD_METADATA_TIMEOUT_SECONDS', 180, {
+    downloadMetadataTimeoutSeconds: readInt(env, 'DOWNLOAD_METADATA_TIMEOUT_SECONDS', 1800, {
       min: 10,
       max: 86400,
     }),
