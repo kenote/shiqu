@@ -26,7 +26,7 @@ export default function ForgotPassword() {
     try {
       const result = await api.forgotPassword(email.trim());
       setStep('reset');
-      setNotice(result.message);
+      setNotice(tr("如果这个邮箱已注册，验证码会在几分钟内送达"));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : tr("发送失败，请稍后再试"));
     } finally {
@@ -40,7 +40,7 @@ export default function ForgotPassword() {
     setBusy(true);
     try {
       const result = await api.forgotPassword(email.trim());
-      setNotice(result.message);
+      setNotice(tr("如果这个邮箱已注册，验证码会在几分钟内送达"));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : tr("发送失败，请稍后再试"));
     } finally {

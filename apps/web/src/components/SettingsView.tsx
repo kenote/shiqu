@@ -276,8 +276,8 @@ export default function SettingsView({ me, onMeChange }: {me: Me;onMeChange: (me
     setPrivateCodeBusy(true);
     setPrivateMsg(null);
     try {
-      const result = await api.sendPrivateEmailCode();
-      setPrivateMsg({ ok: true, text: result.message });
+      await api.sendPrivateEmailCode();
+      setPrivateMsg({ ok: true, text: tr`验证码已发送到 ${me.email}` });
     } catch (err) {
       setPrivateMsg({ ok: false, text: err instanceof Error ? err.message : tr("发送失败") });
     } finally {
@@ -436,7 +436,11 @@ export default function SettingsView({ me, onMeChange }: {me: Me;onMeChange: (me
     setCodeMsg(null);
     try {
       const result = await api.sendCode(purpose);
-      setCodeMsg(result.hint ?? tr("验证码已发送到当前邮箱，10 分钟内有效"));
+      setCodeMsg(
+        result.delivery === 'log'
+          ? tr("未配置 SMTP，验证码已写入服务端日志")
+          : tr("验证码已发送到当前邮箱，10 分钟内有效"),
+      );
     } catch (err) {
       setCodeMsg(err instanceof Error ? err.message : tr("发送失败"));
     } finally {
