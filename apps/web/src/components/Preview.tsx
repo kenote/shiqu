@@ -8,6 +8,23 @@ import VideoPlayer from './VideoPlayer.js';
 const TEXT_PREVIEW_LIMIT = 512 * 1024;
 const MARKDOWN_RE = /\.(md|markdown|mdown|mkd|mdx)$/i;
 
+/** 预加载下一张图片，避免动画开始时新图还没解码、出现空白或旧图残影 */
+function preloadImage(src: string): Promise<void> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    image.onload = finish;
+    image.onerror = finish;
+    window.setTimeout(finish, 1500);
+    image.src = src;
+  });
+}
+
 export default function Preview({
   node,
   images,
@@ -28,6 +45,7 @@ export default function Preview({
   const [slide, setSlide] = useState<{ from: NodeDto; direction: 1 | -1 } | null>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const slideTimer = useRef<number | null>(null);
+  const navSeq = useRef(0);
 
   const gallery = (images ?? []).filter((item) => (item.mime ?? '').startsWith('image/'));
   const currentIndex = gallery.findIndex((item) => item.id === node.id);
@@ -44,7 +62,12 @@ export default function Preview({
   const navigate = (delta: number) => {
     if (!canNavigate || !onNavigate) return;
     const next = gallery[(currentIndex + delta + gallery.length) % gallery.length];
-    if (next) goToNode(next, delta > 0 ? 1 : -1);
+    if (!next) return;
+    const sequence = ++navSeq.current;
+    const direction = delta > 0 ? 1 : -1;
+    void preloadImage(api.contentUrl(next)).then(() => {
+      if (sequence === navSeq.current) goToNode(next, direction);
+    });
   };
 
   useEffect(() => {
@@ -75,13 +98,11 @@ export default function Preview({
       if (!canNavigate || !onNavigate) return;
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
-      const direction = event.key === 'ArrowRight' ? 1 : -1;
-      const next = gallery[(currentIndex + direction + gallery.length) % gallery.length];
-      if (next) goToNode(next, direction);
+      navigate(event.key === 'ArrowRight' ? 1 : -1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canNavigate, currentIndex, gallery, goToNode, onClose, onNavigate]);
+  }, [canNavigate, navigate, onClose]);
 
   useEffect(() => {
     if (!isText) return;
@@ -210,7 +231,7 @@ export default function Preview({
                   src={api.contentUrl(slide.from)}
                   alt={slide.from.name}
                   draggable={false}
-                  className={`pointer-events-none absolute inset-0 m-auto max-h-full max-w-full select-none object-contain ${
+                  className={`pointer-events-none absolute inset-0 z-0 m-auto max-h-full max-w-full select-none object-contain ${
                     slide.direction > 0 ? 'shiq-slide-out-left' : 'shiq-slide-out-right'
                   }`}
                 />
@@ -220,7 +241,7 @@ export default function Preview({
                 src={url}
                 alt={node.name}
                 draggable={false}
-                className={`relative max-h-full max-w-full select-none object-contain ${
+                className={`relative z-10 max-h-full max-w-full select-none object-contain ${
                   slide ? (slide.direction > 0 ? 'shiq-slide-in-right' : 'shiq-slide-in-left') : ''
                 }`}
               />
