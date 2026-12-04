@@ -26,7 +26,7 @@ export default function TopBar({
 
 
 
-}: {ancestors: Ancestor[];onNavigate: (id: string | null) => void;search: string;onSearch: (value: string) => void;mode: 'list' | 'grid';onMode: (mode: 'list' | 'grid') => void;onUpload: () => void;onNewFolder: () => void;showActions: boolean;view: 'files' | 'private' | 'trash' | 'shares' | 'downloads' | 'settings';privateRootId?: string | null;}) {
+}: {ancestors: Ancestor[];onNavigate: (id: string | null) => void;search: string;onSearch: (value: string) => void;mode: 'list' | 'grid';onMode: (mode: 'list' | 'grid') => void;onUpload: () => void;onNewFolder: () => void;showActions: boolean;view: 'files' | 'private' | 'trash' | 'shares' | 'downloads' | 'settings' | 'audit';privateRootId?: string | null;}) {
   const trail =
   view === 'private' && privateRootId ?
   ancestors.filter((node) => node.id !== privateRootId).slice(1) :
@@ -53,6 +53,8 @@ export default function TopBar({
         <span className="px-1.5 py-1 text-slate-800 dark:text-slate-200">{tr("离线下载")}</span> :
         view === 'settings' ?
         <span className="px-1.5 py-1 text-slate-800 dark:text-slate-200">{tr("设置")}</span> :
+        view === 'audit' ?
+        <span className="px-1.5 py-1 text-slate-800 dark:text-slate-200">{tr("用户活动日志")}</span> :
 
         <button
           type="button"

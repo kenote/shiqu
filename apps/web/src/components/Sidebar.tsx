@@ -1,11 +1,11 @@
 import { tr } from "../i18n/index.js";
 import type { Me, Quota } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
-import { DownloadIcon, FolderIcon, LockIcon, LogoutIcon, SettingsIcon, ShareIcon, TrashIcon } from './icons.js';
+import { ActivityIcon, DownloadIcon, FolderIcon, LockIcon, LogoutIcon, SettingsIcon, ShareIcon, TrashIcon } from './icons.js';
 import Logo from './Logo.js';
 import ThemeSwitcher from './ThemeSwitcher.js';
 
-export type SidebarView = 'files' | 'private' | 'trash' | 'shares' | 'downloads' | 'settings';
+export type SidebarView = 'files' | 'private' | 'trash' | 'shares' | 'downloads' | 'settings' | 'audit';
 
 export default function Sidebar({
   me,
@@ -60,6 +60,12 @@ export default function Sidebar({
           <DownloadIcon />
           {tr("离线下载")}
         </button>
+        {me.isOwner &&
+        <button type="button" onClick={() => onView('audit')} className={item(view === 'audit')}>
+            <ActivityIcon />
+            {tr("用户活动日志")}
+          </button>
+        }
         <button type="button" onClick={() => onView('settings')} className={item(view === 'settings')}>
           <SettingsIcon />
           {tr("设置")}

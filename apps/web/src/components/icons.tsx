@@ -131,6 +131,13 @@ export function MoreIcon(props: IconProps) {
   );
 }
 
+export function ActivityIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M3 12h4l2.5-7 5 14 2.5-7h4" />
+    </svg>);
+}
+
 export function LogoutIcon(props: IconProps) {
   return (
     <svg {...base} {...props}>

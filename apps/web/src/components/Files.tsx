@@ -31,6 +31,7 @@ import PromptModal from './PromptModal.js';
 import Sidebar, { type SidebarView } from './Sidebar.js';
 import DownloadsView from './DownloadsView.js';
 import SettingsView from './SettingsView.js';
+import AdminAuditView from './AdminAuditView.js';
 import ShareDialog from './ShareDialog.js';
 import SharesView from './SharesView.js';
 import TopBar from './TopBar.js';
@@ -511,7 +512,8 @@ export default function Files({
     trash: tr("回收站"),
     shares: tr("分享"),
     downloads: tr("离线下载"),
-    settings: tr("设置")
+    settings: tr("设置"),
+    audit: tr("用户活动日志")
   };
 
   const toggle = (id: string) => {
@@ -646,7 +648,9 @@ export default function Files({
           <>
               <div className="fixed inset-0 z-30 md:hidden" onClick={() => setMobileMenuOpen(false)} />
               <div className="absolute right-3 top-full z-40 mt-1 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-2xl dark:border-white/10 dark:bg-ink-900">
-                {(Object.keys(viewLabels) as SidebarView[]).map((item) =>
+                {(Object.keys(viewLabels) as SidebarView[])
+                  .filter((item) => item !== 'audit' || me.isOwner)
+                  .map((item) =>
               <button
                 key={item}
                 type="button"
@@ -878,6 +882,8 @@ export default function Files({
           {view === 'downloads' && <DownloadsView />}
 
           {view === 'settings' && <SettingsView me={me} onMeChange={onMeChange} />}
+
+          {view === 'audit' && me.isOwner && <AdminAuditView me={me} />}
 
           {view === 'trash' && trash &&
           <div className="px-4 py-2">
