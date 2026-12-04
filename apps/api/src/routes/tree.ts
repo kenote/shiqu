@@ -13,7 +13,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { ApiError, assertUuid } from '../lib/http.js';
 import { requirePrivateNode, requirePrivatePath } from '../lib/private-access.js';
-import { privateAccessAllowed, requirePrivateUnlocked, requireUser } from '../plugins/auth.js';
+import { privateAccessAllowed, requireUser } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
 export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
@@ -52,10 +52,8 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
     }
     const source = await getNode(ctx.pool, user.id, patch.nodeId);
     await requirePrivateNode(request, ctx.pool, source);
-    if (patch.parentId) {
-      const target = await getNode(ctx.pool, user.id, patch.parentId);
-      await requirePrivateNode(request, ctx.pool, target);
-    }
+    // 移入私密目录不需要先解锁：只把内容藏进去，不读取私密内容；
+    // 移出私密目录仍由上面的 source 检查要求已解锁。
     return moveNode(ctx.pool, patch);
   });
 
@@ -81,7 +79,7 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
 
   app.get('/api/v1/private/root', async (request) => {
     const user = requireUser(request);
-    requirePrivateUnlocked(request);
+    // 只返回根目录 id，用于「移入私密文件」；私密内容列表仍由 requirePrivateNode 拦截
     return ensurePrivateRoot(ctx.pool, user.id);
   });
 

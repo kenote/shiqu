@@ -78,7 +78,8 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
       targetParentId = assertUuid(body.parentId, 'parentId');
       const parent = await getNode(ctx.pool, user.id, targetParentId);
       if (!parent || !parent.isDir) throw new ApiError(404, 'not_found', '目标目录不存在');
-      await requirePrivateNode(request, ctx.pool, parent);
+      // 移入私密目录不要求先解锁；批量接口后面仍会校验每个源节点，
+      // 所以从私密目录移出/移动私密内容依然需要已解锁。
     }
 
     // 先整体校验：锁定状态下不能通过批量接口绕过
