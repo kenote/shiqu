@@ -59,13 +59,13 @@ export default function AdminAuditView({ me }: { me: Me }) {
           {tr('仅系统所有者可见。按时间倒序记录登录、上传、下载、文件操作、分享和管理操作。')}
         </p>
 
-        <div className="mt-4 flex flex-wrap items-end gap-2">
-          <label className="block">
-            <span className="text-[11px] text-slate-500">{tr('用户')}</span>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5">
+            <span className="shrink-0 text-[11px] text-slate-500">{tr('用户')}</span>
             <select
               value={userId}
               onChange={(event) => setUserId(event.target.value)}
-              className="mt-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
             >
               <option value="">{tr('全部用户')}</option>
               {users?.map((user) => (
@@ -75,12 +75,12 @@ export default function AdminAuditView({ me }: { me: Me }) {
               ))}
             </select>
           </label>
-          <label className="block">
-            <span className="text-[11px] text-slate-500">{tr('操作')}</span>
+          <label className="flex items-center gap-1.5">
+            <span className="shrink-0 text-[11px] text-slate-500">{tr('操作')}</span>
             <select
               value={action}
               onChange={(event) => setAction(event.target.value)}
-              className="mt-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
             >
               <option value="">{tr('全部操作')}</option>
               {Object.entries(ACTION_LABELS).map(([value, label]) => (
@@ -90,8 +90,8 @@ export default function AdminAuditView({ me }: { me: Me }) {
               ))}
             </select>
           </label>
-          <label className="block min-w-[10rem] flex-1">
-            <span className="text-[11px] text-slate-500">{tr('搜索')}</span>
+          <label className="flex min-w-[10rem] flex-1 items-center gap-1.5">
+            <span className="shrink-0 text-[11px] text-slate-500">{tr('搜索')}</span>
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -99,7 +99,7 @@ export default function AdminAuditView({ me }: { me: Me }) {
                 if (event.key === 'Enter') void load(0, false);
               }}
               placeholder={tr('邮箱或文件名')}
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
             />
           </label>
           <button
