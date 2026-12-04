@@ -1,4 +1,5 @@
 import { tr } from "../i18n/index.js";
+import { localizeApiError } from "../i18n/errors.js";
 import type {
   AuthenticationResponseJSON,
   PublicKeyCredentialCreationOptionsJSON,
@@ -222,7 +223,7 @@ export class ApiError extends Error {
   message: string,
   readonly detail?: unknown)
   {
-    super(message);
+    super(localizeApiError(code, status, message));
   }
 }
 
