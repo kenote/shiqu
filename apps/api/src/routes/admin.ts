@@ -5,6 +5,7 @@ import {
   findUserByEmail,
   findUserById,
   isOwner,
+  listAuditAll,
   listInvites,
   revokeInvite,
   setPassword,
@@ -84,6 +85,24 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
         shareCount: row.share_count,
       })),
     };
+  });
+
+  app.get('/api/v1/admin/audit', async (request) => {
+    await requireOwner(request);
+    const query = request.query as { limit?: string; offset?: string; userId?: string; action?: string; q?: string } | undefined;
+    const limit = Number(query?.limit ?? '50');
+    const offset = Number(query?.offset ?? '0');
+    const userId = query?.userId ? assertUuid(query.userId, 'userId') : null;
+    const action = query?.action && /^[a-z0-9_]{1,64}$/.test(query.action) ? query.action : null;
+    const q = typeof query?.q === 'string' && query.q.trim() ? query.q.trim().slice(0, 100) : null;
+    const result = await listAuditAll(ctx.pool, {
+      userId,
+      action,
+      q,
+      limit: Number.isFinite(limit) ? limit : 50,
+      offset: Number.isFinite(offset) ? offset : 0,
+    });
+    return { ...result, limit: Math.min(Math.max(Number.isFinite(limit) ? limit : 50, 1), 200), offset: Math.max(Number.isFinite(offset) ? offset : 0, 0) };
   });
 
   app.post('/api/v1/admin/users', async (request, reply) => {

@@ -57,3 +57,76 @@ export async function listAudit(pool: Pool, userId: string, limit = 100): Promis
     at: row.at.toISOString(),
   }));
 }
+
+export interface AdminAuditRow extends AuditRow {
+  userId: string | null;
+  email: string | null;
+}
+
+export interface AdminAuditQuery {
+  userId?: string | null;
+  action?: string | null;
+  q?: string | null;
+  limit?: number;
+  offset?: number;
+}
+
+export async function listAuditAll(
+  pool: Pool,
+  query: AdminAuditQuery = {},
+): Promise<{ items: AdminAuditRow[]; total: number }> {
+  const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
+  const offset = Math.max(query.offset ?? 0, 0);
+  const values: unknown[] = [];
+  const where: string[] = [];
+  if (query.userId) {
+    values.push(query.userId);
+    where.push(`a.user_id = $${values.length}::uuid`);
+  }
+  if (query.action) {
+    values.push(query.action);
+    where.push(`a.action = $${values.length}`);
+  }
+  if (query.q) {
+    values.push(`%${query.q}%`);
+    where.push(`(u.email ilike $${values.length} or a.target ilike $${values.length})`);
+  }
+  const clause = where.length > 0 ? `where ${where.join(' and ')}` : '';
+  const count = await pool.query<{ count: string }>(
+    `select count(*)::text as count from audit_log a left join users u on u.id = a.user_id ${clause}`,
+    values,
+  );
+  const { rows } = await pool.query<{
+    id: string;
+    user_id: string | null;
+    email: string | null;
+    action: string;
+    target: string | null;
+    scope: string | null;
+    ip: string | null;
+    ua: string | null;
+    at: Date;
+  }>(
+    `select a.id::text, a.user_id, u.email, a.action, a.target, a.scope,
+            host(a.ip) as ip, a.ua, a.at
+       from audit_log a left join users u on u.id = a.user_id
+       ${clause}
+      order by a.at desc, a.id desc
+      limit $${values.length + 1} offset $${values.length + 2}`,
+    [...values, limit, offset],
+  );
+  return {
+    total: Number(count.rows[0]?.count ?? '0'),
+    items: rows.map((row) => ({
+      id: row.id,
+      userId: row.user_id,
+      email: row.email,
+      action: row.action,
+      target: row.target,
+      scope: row.scope,
+      ip: row.ip,
+      ua: row.ua,
+      at: row.at.toISOString(),
+    })),
+  };
+}

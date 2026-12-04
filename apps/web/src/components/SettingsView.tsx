@@ -5,6 +5,7 @@ import {
   api,
   type AdminInvite,
   type AdminUser,
+  type AdminAuditItem,
   type AppPassword,
   type AuditItem,
   type CookieStatus,
@@ -60,7 +61,13 @@ const ACTION_LABELS: Record<string, string> = {
   dav_copy: tr("WebDAV 复制"),
   trash: tr("移到回收站"),
   batch_trash: tr("批量删除"),
-  batch_move: tr("批量移动")
+  batch_move: tr("批量移动"),
+  upload: tr("上传文件"),
+  download: tr("下载文件"),
+  move: tr("移动文件"),
+  rename: tr("重命名"),
+  folder_create: tr("新建文件夹"),
+  restore: tr("恢复文件")
 };
 
 function Section({ title, hint, children }: {title: string;hint?: string;children: React.ReactNode;}) {
@@ -173,6 +180,13 @@ export default function SettingsView({ me, onMeChange }: {me: Me;onMeChange: (me
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyMsg, setPasskeyMsg] = useState<{ok: boolean;text: string;} | null>(null);
   const [audit, setAudit] = useState<AuditItem[] | null>(null);
+  const [adminAudit, setAdminAudit] = useState<AdminAuditItem[] | null>(null);
+  const [adminAuditTotal, setAdminAuditTotal] = useState(0);
+  const [adminAuditBusy, setAdminAuditBusy] = useState(false);
+  const [adminAuditMsg, setAdminAuditMsg] = useState<string | null>(null);
+  const [adminAuditUser, setAdminAuditUser] = useState('');
+  const [adminAuditAction, setAdminAuditAction] = useState('');
+  const [adminAuditQuery, setAdminAuditQuery] = useState('');
   const [label, setLabel] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
   const [cookies, setCookies] = useState<CookieStatus | null>(null);
@@ -232,6 +246,31 @@ export default function SettingsView({ me, onMeChange }: {me: Me;onMeChange: (me
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const loadAdminAudit = async (offset: number, append: boolean) => {
+    setAdminAuditBusy(true);
+    setAdminAuditMsg(null);
+    try {
+      const result = await api.adminAudit({
+        limit: 50,
+        offset,
+        userId: adminAuditUser || undefined,
+        action: adminAuditAction || undefined,
+        q: adminAuditQuery.trim() || undefined,
+      });
+      setAdminAudit((current) => (append ? [...(current ?? []), ...result.items] : result.items));
+      setAdminAuditTotal(result.total);
+    } catch (err) {
+      setAdminAuditMsg(err instanceof Error ? err.message : tr("读取活动日志失败"));
+    } finally {
+      setAdminAuditBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (me.isOwner) void loadAdminAudit(0, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me.isOwner]);
 
   const loadUsers = useCallback(async () => {
     if (!me.isOwner) return;
@@ -1017,6 +1056,123 @@ export default function SettingsView({ me, onMeChange }: {me: Me;onMeChange: (me
           </div>
         </Section>
       }
+
+      {me.isOwner && (
+        <Section
+          title={tr("用户活动日志")}
+          hint={tr("仅系统所有者可见。按时间倒序记录登录、上传、下载、文件操作、分享和管理操作。")}
+        >
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="block">
+              <span className="text-[11px] text-slate-500">{tr("用户")}</span>
+              <select
+                value={adminAuditUser}
+                onChange={(event) => setAdminAuditUser(event.target.value)}
+                className="mt-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              >
+                <option value="">{tr("全部用户")}</option>
+                {users?.map((user) => (
+                  <option key={user.id} value={user.id}>{user.email}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[11px] text-slate-500">{tr("操作")}</span>
+              <select
+                value={adminAuditAction}
+                onChange={(event) => setAdminAuditAction(event.target.value)}
+                className="mt-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              >
+                <option value="">{tr("全部操作")}</option>
+                {Object.entries(ACTION_LABELS).map(([action, label]) => (
+                  <option key={action} value={action}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block min-w-[10rem] flex-1">
+              <span className="text-[11px] text-slate-500">{tr("搜索")}</span>
+              <input
+                value={adminAuditQuery}
+                onChange={(event) => setAdminAuditQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') void loadAdminAudit(0, false);
+                }}
+                placeholder={tr("邮箱或文件名")}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500/60 dark:border-white/10 dark:bg-ink-950 dark:text-slate-100"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={adminAuditBusy}
+              onClick={() => void loadAdminAudit(0, false)}
+              className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+            >
+              {tr("筛选")}
+            </button>
+            <button
+              type="button"
+              disabled={adminAuditBusy}
+              onClick={() => void loadAdminAudit(0, false)}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+            >
+              {adminAuditBusy ? tr("刷新中…") : tr("刷新")}
+            </button>
+          </div>
+
+          {adminAuditMsg && <p className="mt-2 text-[11px] text-rose-600 dark:text-rose-300">{adminAuditMsg}</p>}
+
+          <div className="mt-3 overflow-x-auto">
+            {adminAudit === null ? (
+              <p className="py-3 text-[11px] text-slate-500">{tr("加载中…")}</p>
+            ) : adminAudit.length === 0 ? (
+              <p className="py-3 text-[11px] text-slate-500">{tr("没有活动记录")}</p>
+            ) : (
+              <table className="w-full min-w-[720px] text-left text-[11px]">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 dark:border-white/10">
+                    <th className="py-1.5 pr-3 font-normal">{tr("时间")}</th>
+                    <th className="py-1.5 pr-3 font-normal">{tr("用户")}</th>
+                    <th className="py-1.5 pr-3 font-normal">{tr("操作")}</th>
+                    <th className="py-1.5 pr-3 font-normal">{tr("目标")}</th>
+                    <th className="py-1.5 pr-3 font-normal">{tr("来源")}</th>
+                    <th className="py-1.5 font-normal">IP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {adminAudit.map((item) => (
+                    <tr key={item.id} className="border-b border-slate-200/70 last:border-0 dark:border-white/5">
+                      <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-slate-500">{formatDate(item.at)}</td>
+                      <td className="max-w-[12rem] truncate py-1.5 pr-3 text-slate-700 dark:text-slate-300">
+                        {item.email ?? tr("（已删除用户）")}
+                      </td>
+                      <td className="whitespace-nowrap py-1.5 pr-3 text-slate-700 dark:text-slate-300">
+                        {ACTION_LABELS[item.action] ?? item.action}
+                      </td>
+                      <td className="max-w-[16rem] truncate py-1.5 pr-3 text-slate-500">{item.target ?? ''}</td>
+                      <td className="py-1.5 pr-3 text-slate-500">{item.scope ?? ''}</td>
+                      <td className="py-1.5 font-mono text-slate-500">{item.ip ?? ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+            <span>{tr`共 ${adminAuditTotal} 条`}</span>
+            {adminAudit !== null && adminAudit.length < adminAuditTotal && (
+              <button
+                type="button"
+                disabled={adminAuditBusy}
+                onClick={() => void loadAdminAudit(adminAudit.length, true)}
+                className="rounded-lg border border-slate-200 px-3 py-1 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+              >
+                {tr("加载更多")}
+              </button>
+            )}
+          </div>
+        </Section>
+      )}
 
       <Section
         title={tr("存储配额")}

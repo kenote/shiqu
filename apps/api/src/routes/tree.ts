@@ -30,6 +30,7 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
     }
 
     const folder = await createFolder(ctx.pool, { userId: user.id, parentId, name });
+    void writeAudit(ctx.pool, { userId: user.id, action: 'folder_create', target: folder.name, scope: 'web', ip: request.ip });
     reply.code(201);
     return folder;
   });
@@ -54,7 +55,15 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
     await requirePrivateNode(request, ctx.pool, source);
     // 移入私密目录不需要先解锁：只把内容藏进去，不读取私密内容；
     // 移出私密目录仍由上面的 source 检查要求已解锁。
-    return moveNode(ctx.pool, patch);
+    const moved = await moveNode(ctx.pool, patch);
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: patch.parentId !== undefined ? 'move' : 'rename',
+      target: patch.name ?? source?.name ?? patch.nodeId,
+      scope: 'web',
+      ip: request.ip,
+    });
+    return moved;
   });
 
   app.delete('/api/v1/nodes/:id', async (request, reply) => {
@@ -110,7 +119,9 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
       [nodeId, user.id],
     );
     await requirePrivatePath(request, ctx.pool, row.rows[0]?.path);
-    return restoreNode(ctx.pool, { userId: user.id, nodeId });
+    const restored = await restoreNode(ctx.pool, { userId: user.id, nodeId });
+    void writeAudit(ctx.pool, { userId: user.id, action: 'restore', target: restored.name, scope: 'web', ip: request.ip });
+    return restored;
   });
 
   // 清空回收站：逐个彻底删除，统计成功/失败（仍有分享链接的会失败）

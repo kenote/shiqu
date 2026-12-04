@@ -190,6 +190,11 @@ export interface AppPassword {
   revokedAt: string | null;
 }
 
+export interface AdminAuditItem extends AuditItem {
+  userId: string | null;
+  email: string | null;
+}
+
 export interface AuditItem {
   id: string;
   action: string;
@@ -491,6 +496,18 @@ export const api = {
   request<null>(`/api/v1/app-passwords/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   listAudit: (limit = 50) => request<{items: AuditItem[];}>(`/api/v1/audit?limit=${limit}`),
+
+  adminAudit: (params: { limit?: number; offset?: number; userId?: string; action?: string; q?: string } = {}) => {
+    const search = new URLSearchParams();
+    if (params.limit !== undefined) search.set('limit', String(params.limit));
+    if (params.offset !== undefined) search.set('offset', String(params.offset));
+    if (params.userId) search.set('userId', params.userId);
+    if (params.action) search.set('action', params.action);
+    if (params.q) search.set('q', params.q);
+    return request<{ items: AdminAuditItem[]; total: number; limit: number; offset: number }>(
+      `/api/v1/admin/audit?${search.toString()}`,
+    );
+  },
 
   listPasskeys: () => request<{items: PasskeyItem[];}>('/api/v1/auth/passkeys'),
 

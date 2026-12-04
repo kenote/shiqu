@@ -1,4 +1,4 @@
-import { getNode } from '@shiqu/core';
+import { getNode, writeAudit } from '@shiqu/core';
 import type { FastifyInstance } from 'fastify';
 import { sendContent } from '../lib/content.js';
 import { ApiError, assertUuid } from '../lib/http.js';
@@ -17,6 +17,15 @@ export async function registerContentRoutes(app: FastifyInstance, ctx: AppContex
     if (!node) throw new ApiError(404, 'not_found', '文件不存在');
     if (node.isDir) throw new ApiError(400, 'is_directory', '目录没有内容');
     if (!node.contentHash) throw new ApiError(500, 'missing_hash', '节点缺少内容哈希');
+    if ((request.query as { download?: string } | undefined)?.download === '1') {
+      void writeAudit(ctx.pool, {
+        userId: user.id,
+        action: 'download',
+        target: node.name,
+        scope: `${node.size} B`,
+        ip: request.ip,
+      });
+    }
 
     const limit = ctx.config.downloadLimitBps;
     const throttleFn =

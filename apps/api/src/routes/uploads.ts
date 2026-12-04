@@ -5,6 +5,7 @@ import {
   getNode,
   getUpload,
   putChunk,
+  writeAudit,
 } from '@shiqu/core';
 import type { FastifyInstance } from 'fastify';
 import { ApiError, assertUuid } from '../lib/http.js';
@@ -85,6 +86,13 @@ export async function registerUploadRoutes(app: FastifyInstance, ctx: AppContext
 
     const result = await completeUpload(ctx.pool, ctx.storage, { userId: user.id, uploadId });
     const node = await getNode(ctx.pool, user.id, result.nodeId);
+    void writeAudit(ctx.pool, {
+      userId: user.id,
+      action: 'upload',
+      target: node?.name ?? null,
+      scope: node ? `${node.size} B` : null,
+      ip: request.ip,
+    });
     return { ...result, node, uploadId };
   });
 
