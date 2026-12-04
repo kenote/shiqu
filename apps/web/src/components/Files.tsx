@@ -1182,7 +1182,16 @@ export default function Files({
         />
       )}
 
-      {preview && <Preview node={preview} onClose={() => setPreview(null)} />}
+      {preview && (
+        <Preview
+          node={preview}
+          images={(data?.items ?? []).filter(
+            (item) => !item.isDir && (item.mime ?? '').startsWith('image/'),
+          )}
+          onNavigate={setPreview}
+          onClose={() => setPreview(null)}
+        />
+      )}
 
       {modal?.kind === 'newFolder' && (
         <PromptModal

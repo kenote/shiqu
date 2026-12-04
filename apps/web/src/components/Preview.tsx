@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type NodeDto } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
 import Markdown from './Markdown.js';
@@ -8,13 +8,34 @@ import VideoPlayer from './VideoPlayer.js';
 const TEXT_PREVIEW_LIMIT = 512 * 1024;
 const MARKDOWN_RE = /\.(md|markdown|mdown|mkd|mdx)$/i;
 
-export default function Preview({ node, onClose }: { node: NodeDto; onClose: () => void }) {
+export default function Preview({
+  node,
+  images,
+  onNavigate,
+  onClose,
+}: {
+  node: NodeDto;
+  images?: NodeDto[];
+  onNavigate?: (node: NodeDto) => void;
+  onClose: () => void;
+}) {
   const mime = node.mime ?? 'application/octet-stream';
   const url = api.contentUrl(node);
   const [text, setText] = useState<string | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
   const [mode, setMode] = useState<'rendered' | 'source'>('rendered');
   const [maximized, setMaximized] = useState(() => localStorage.getItem('shiq:preview:maximized') === '1');
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+
+  const gallery = (images ?? []).filter((item) => (item.mime ?? '').startsWith('image/'));
+  const currentIndex = gallery.findIndex((item) => item.id === node.id);
+  const canNavigate = currentIndex >= 0 && gallery.length > 1;
+
+  const navigate = (delta: number) => {
+    if (!canNavigate || !onNavigate) return;
+    const next = gallery[(currentIndex + delta + gallery.length) % gallery.length];
+    if (next) onNavigate(next);
+  };
 
   const toggleMaximized = () => {
     setMaximized((current) => {
@@ -31,11 +52,19 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (!canNavigate || !onNavigate) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const next = gallery[(currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + gallery.length) % gallery.length];
+      if (next) onNavigate(next);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [canNavigate, currentIndex, gallery, onClose, onNavigate]);
 
   useEffect(() => {
     if (!isText) return;
@@ -73,6 +102,11 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
             <p className="truncate text-sm text-slate-800 dark:text-slate-200">{node.name}</p>
             <p className="text-xs text-slate-500">
               {formatBytes(node.size)} · {mime}
+              {canNavigate && (
+                <span className="ml-1 text-slate-400">
+                  {currentIndex + 1} / {gallery.length}
+                </span>
+              )}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -123,7 +157,58 @@ export default function Preview({ node, onClose }: { node: NodeDto; onClose: () 
 
         <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto bg-slate-100 dark:bg-black/40 p-4">
           {mime.startsWith('image/') && (
-            <img src={url} alt={node.name} className="max-h-full max-w-full object-contain" />
+            <div
+              className="relative flex h-full w-full items-center justify-center"
+              onTouchStart={(event) => {
+                if (event.touches.length !== 1) return;
+                const touch = event.touches[0];
+                if (touch) touchStart.current = { x: touch.clientX, y: touch.clientY };
+              }}
+              onTouchEnd={(event) => {
+                const start = touchStart.current;
+                touchStart.current = null;
+                if (!start || !canNavigate) return;
+                const touch = event.changedTouches[0];
+                if (!touch) return;
+                const dx = touch.clientX - start.x;
+                const dy = touch.clientY - start.y;
+                if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+                  navigate(dx < 0 ? 1 : -1);
+                }
+              }}
+            >
+              {canNavigate && (
+                <button
+                  type="button"
+                  aria-label="上一张"
+                  onClick={() => navigate(-1)}
+                  className="absolute left-2 z-10 rounded-full bg-slate-950/55 px-3 py-2 text-xl leading-none text-white backdrop-blur hover:bg-slate-950/75"
+                >
+                  ‹
+                </button>
+              )}
+              <img
+                src={url}
+                alt={node.name}
+                draggable={false}
+                className="max-h-full max-w-full select-none object-contain"
+              />
+              {canNavigate && (
+                <button
+                  type="button"
+                  aria-label="下一张"
+                  onClick={() => navigate(1)}
+                  className="absolute right-2 z-10 rounded-full bg-slate-950/55 px-3 py-2 text-xl leading-none text-white backdrop-blur hover:bg-slate-950/75"
+                >
+                  ›
+                </button>
+              )}
+              {canNavigate && (
+                <span className="absolute bottom-3 rounded-full bg-slate-950/55 px-2.5 py-1 text-[11px] text-white backdrop-blur">
+                  {currentIndex + 1} / {gallery.length}
+                </span>
+              )}
+            </div>
           )}
           {mime.startsWith('video/') && (
             <div className={maximized ? 'h-full w-full' : 'h-[70vh] w-full'}>
