@@ -1,3 +1,4 @@
+import { tr } from "../i18n/index.js";
 import { useState } from 'react';
 import Modal from './Modal.js';
 
@@ -8,20 +9,20 @@ import Modal from './Modal.js';
 export default function ConfirmModal({
   title,
   message,
-  confirmText = '确定',
-  cancelText = '取消',
+  confirmText = tr("确定"),
+  cancelText = tr("取消"),
   tone = 'danger',
   onConfirm,
-  onClose,
-}: {
-  title: string;
-  message: React.ReactNode;
-  confirmText?: string;
-  cancelText?: string;
-  tone?: 'danger' | 'warning';
-  onConfirm: () => Promise<void> | void;
-  onClose: () => void;
-}) {
+  onClose
+
+
+
+
+
+
+
+
+}: {title: string;message: React.ReactNode;confirmText?: string;cancelText?: string;tone?: 'danger' | 'warning';onConfirm: () => Promise<void> | void;onClose: () => void;}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,16 +33,16 @@ export default function ConfirmModal({
       await onConfirm();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '操作失败');
+      setError(err instanceof Error ? err.message : tr("操作失败"));
     } finally {
       setBusy(false);
     }
   };
 
   const confirmClass =
-    tone === 'warning'
-      ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-      : 'bg-rose-500 text-white hover:bg-rose-400';
+  tone === 'warning' ?
+  'bg-amber-500 text-slate-950 hover:bg-amber-400' :
+  'bg-rose-500 text-white hover:bg-rose-400';
 
   return (
     <Modal title={title} onClose={busy ? () => {} : onClose}>
@@ -53,20 +54,20 @@ export default function ConfirmModal({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="rounded-md border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
-          >
+            className="rounded-md border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-900/5 disabled:opacity-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5">
+            
             {cancelText}
           </button>
           <button
             type="button"
             onClick={() => void run()}
             disabled={busy}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium disabled:opacity-60 ${confirmClass}`}
-          >
-            {busy ? '处理中…' : confirmText}
+            className={`rounded-md px-3 py-1.5 text-xs font-medium disabled:opacity-60 ${confirmClass}`}>
+            
+            {busy ? tr("处理中…") : confirmText}
           </button>
         </div>
       </div>
-    </Modal>
-  );
+    </Modal>);
+
 }

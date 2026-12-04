@@ -1,10 +1,11 @@
+import { tr } from "../i18n/index.js";
 import { useId } from 'react';
 
 /**
  * 石渠 logo：渐变圆角徽章 + S 形水渠（取自「渠」的意象，也正好是 shiqu 的首字母）。
  * 纯 SVG，16px 到 120px 都清晰，无外部资源。
  */
-export default function Logo({ size = 32, className }: { size?: number; className?: string }) {
+export default function Logo({ size = 32, className }: {size?: number;className?: string;}) {
   const rawId = useId();
   const id = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const bg = `shiqu-logo-bg-${id}`;
@@ -17,8 +18,8 @@ export default function Logo({ size = 32, className }: { size?: number; classNam
       viewBox="0 0 48 48"
       className={className}
       role="img"
-      aria-label="石渠"
-    >
+      aria-label={tr("石渠")}>
+      
       <defs>
         <linearGradient id={bg} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#38bdf8" />
@@ -38,8 +39,8 @@ export default function Logo({ size = 32, className }: { size?: number; classNam
         stroke="#ffffff"
         strokeWidth="5.2"
         strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+        strokeLinejoin="round" />
+      
       <rect
         x="0.6"
         y="0.6"
@@ -48,8 +49,8 @@ export default function Logo({ size = 32, className }: { size?: number; classNam
         rx="13.4"
         fill="none"
         stroke="#ffffff"
-        strokeOpacity="0.16"
-      />
-    </svg>
-  );
+        strokeOpacity="0.16" />
+      
+    </svg>);
+
 }

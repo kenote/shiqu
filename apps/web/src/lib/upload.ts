@@ -1,4 +1,4 @@
-import { api, ApiError, type UploadSession } from './api.js';
+import { getLanguage, tr } from "../i18n/index.js";import { api, ApiError, type UploadSession } from './api.js';
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '—';
@@ -15,12 +15,12 @@ export function formatBytes(bytes: number): string {
 export function formatDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('zh-CN', {
+  return date.toLocaleString(getLanguage() === 'en' ? 'en-US' : 'zh-CN', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
-    minute: '2-digit',
+    minute: '2-digit'
   });
 }
 
@@ -66,7 +66,7 @@ async function readRecord(key: string): Promise<ResumeRecord | null> {
   return new Promise((resolve) => {
     const tx = db.transaction(STORE, 'readonly');
     const request = tx.objectStore(STORE).get(key);
-    request.onsuccess = () => resolve((request.result as ResumeRecord | undefined) ?? null);
+    request.onsuccess = () => resolve(request.result as ResumeRecord | undefined ?? null);
     request.onerror = () => resolve(null);
   });
 }
@@ -87,7 +87,7 @@ export async function listPendingUploads(): Promise<ResumeRecord[]> {
   if (!db) return [];
   return new Promise((resolve) => {
     const request = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
-    request.onsuccess = () => resolve((request.result as ResumeRecord[] | undefined) ?? []);
+    request.onsuccess = () => resolve(request.result as ResumeRecord[] | undefined ?? []);
     request.onerror = () => resolve([]);
   });
 }
@@ -110,7 +110,7 @@ async function deleteRecord(key: string): Promise<void> {
 export class UploadPausedError extends Error {
   override name = 'UploadPausedError';
   constructor() {
-    super('上传已暂停');
+    super(tr("上传已暂停"));
   }
 }
 
@@ -130,12 +130,12 @@ export interface UploadOutcome {
  * 会话 id 与已完成分片存在 IndexedDB，刷新后重新选中同一文件即可继续。
  */
 export async function uploadFile(
-  file: File,
-  parentId: string | null,
-  handlers: UploadHandlers = {},
-  concurrency = 3,
-  signal?: AbortSignal,
-): Promise<UploadOutcome> {
+file: File,
+parentId: string | null,
+handlers: UploadHandlers = {},
+concurrency = 3,
+signal?: AbortSignal)
+: Promise<UploadOutcome> {
   if (signal?.aborted) throw new UploadPausedError();
   const key = uploadFingerprint(file);
 
@@ -146,10 +146,10 @@ export async function uploadFile(
     try {
       const existing = await api.getUpload(resume.uploadId);
       const canResume =
-        existing.size === file.size &&
-        existing.name === file.name &&
-        (existing.status === 'active' ||
-          (existing.status === 'assembling' && existing.received.length === existing.chunkCount));
+      existing.size === file.size &&
+      existing.name === file.name && (
+      existing.status === 'active' ||
+      existing.status === 'assembling' && existing.received.length === existing.chunkCount);
       if (canResume) {
         session = existing;
       } else {
@@ -184,7 +184,7 @@ export async function uploadFile(
       name: file.name,
       size: file.size,
       received: done.size,
-      updatedAt: Date.now(),
+      updatedAt: Date.now()
     });
   };
 
@@ -225,7 +225,7 @@ export async function uploadFile(
             inFlight.set(idx, Math.min(loaded, blob.size));
             reportProgress();
           },
-          signal,
+          signal
         );
       } finally {
         inFlight.delete(idx);
@@ -259,12 +259,12 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function uploadChunkWithRetry(
-  uploadId: string,
-  idx: number,
-  blob: Blob,
-  onProgress?: (loaded: number) => void,
-  signal?: AbortSignal,
-): Promise<void> {
+uploadId: string,
+idx: number,
+blob: Blob,
+onProgress?: (loaded: number) => void,
+signal?: AbortSignal)
+: Promise<void> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     if (signal?.aborted) throw new UploadPausedError();
@@ -276,7 +276,7 @@ async function uploadChunkWithRetry(
       lastError = err;
       const status = err instanceof ApiError ? err.status : 0;
       const retryable =
-        !(err instanceof ApiError) || status === 0 || status === 408 || status === 429 || status >= 500;
+      !(err instanceof ApiError) || status === 0 || status === 408 || status === 429 || status >= 500;
       if (!retryable || attempt === 2) throw err;
       await sleep(600 * (attempt + 1));
     }

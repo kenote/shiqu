@@ -1,3 +1,4 @@
+import { tr } from "./i18n/index.js";
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Me } from './lib/api.js';
 import Files from './components/Files.js';
@@ -25,10 +26,10 @@ export default function App() {
 
   useEffect(() => {
     if (shareToken || inviteToken || forgotPath) return;
-    api
-      .me()
-      .then((result) => setMe(result.user))
-      .catch(() => setMe(null));
+    api.
+    me().
+    then((result) => setMe(result.user)).
+    catch(() => setMe(null));
   }, [shareToken, inviteToken, forgotPath]);
 
   // 公开分享页不需要登录
@@ -42,8 +43,8 @@ export default function App() {
 
   if (me === undefined) {
     return (
-      <div className="flex min-h-full items-center justify-center text-sm text-slate-500">正在连接石渠…</div>
-    );
+      <div className="flex min-h-full items-center justify-center text-sm text-slate-500">{tr("正在连接石渠…")}</div>);
+
   }
 
   if (me === null) return <Login onLogin={setMe} />;
@@ -52,7 +53,7 @@ export default function App() {
     <Files
       me={me}
       onLogout={() => setMe(null)}
-      onMeChange={handleMeChange}
-    />
-  );
+      onMeChange={handleMeChange} />);
+
+
 }
