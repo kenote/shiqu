@@ -5,6 +5,7 @@ import {
   type ListResponse,
   type Me,
   type NodeDto,
+  type Quota,
   type PrivateStatus,
   type TrashItem,
 } from '../lib/api.js';
@@ -99,6 +100,7 @@ export default function Files({
   );
   const privateLocked = Boolean(privateStatus?.hasPassword && !privateStatus.unlocked);
   const [data, setData] = useState<ListResponse | null>(null);
+  const [quota, setQuota] = useState<Quota | null>(null);
   const [trash, setTrash] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -195,12 +197,23 @@ export default function Files({
         return;
       }
       if (view === 'files') {
-        setData(await api.listNodes(folderId));
+        const result = await api.listNodes(folderId);
+        setData(result);
+        setQuota(result.quota);
       } else if (view === 'private') {
         if (!folderId) return;
-        setData(await api.listNodes(folderId));
+        const result = await api.listNodes(folderId);
+        setData(result);
+        setQuota(result.quota);
       } else {
         setTrash((await api.listTrash()).items);
+        // 回收站清空/彻底删除不看目录列表，单独刷新侧栏配额
+        const storage = await api.storageOverview();
+        setQuota({
+          quotaBytes: storage.quotaBytes,
+          usedBytes: storage.usedBytes,
+          reservedBytes: storage.reservedBytes,
+        });
       }
       setError(null);
     } catch (err) {
@@ -606,7 +619,7 @@ export default function Files({
     <div className="flex h-screen overflow-hidden bg-slate-50 dark:bg-ink-950">
       <Sidebar
         me={me}
-        quota={data?.quota ?? null}
+        quota={quota}
         view={view}
         onView={goView}
         onLogout={() => void logout()}
