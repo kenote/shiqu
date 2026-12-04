@@ -34,6 +34,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ApiError, assertUuid } from '../lib/http.js';
 import { createMailer } from '../lib/mailer.js';
+import { codeMail, requestLanguage } from '../lib/mail-templates.js';
 import { passwordProblem } from '../lib/password-policy.js';
 import { requireUser, SESSION_COOKIE } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
@@ -214,11 +215,8 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     if (user && !user.disabledAt) {
       try {
         const code = await issueCode(ctx.pool, user.id, 'password_reset', user.email);
-        await mailer.send(
-          user.email,
-          '石渠：重置登录密码',
-          `你的重置密码验证码是 ${code}，10 分钟内有效。\n如果不是你本人操作，请忽略这封邮件。`,
-        );
+        const mail = codeMail(requestLanguage(request), 'reset', code);
+        await mailer.send(user.email, mail.subject, mail.text);
       } catch (err) {
         if (err instanceof CodeError) throw new ApiError(429, err.code, err.message);
         request.log.error({ err }, '发送重置密码验证码失败');
@@ -383,16 +381,11 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     }
 
     try {
-      await mailer.send(
-        user.email,
-        '石渠：修改登录邮箱（确认原邮箱）',
-        `你的验证码是 ${oldCode}，10 分钟内有效。\n用于确认原邮箱 ${user.email} 是你本人。\n如果不是你本人操作，请忽略这封邮件。`,
-      );
-      await mailer.send(
-        email,
-        '石渠：修改登录邮箱（确认新邮箱）',
-        `你的验证码是 ${newCode}，10 分钟内有效。\n用于确认把登录邮箱改成 ${email}。\n如果不是你本人操作，请忽略这封邮件。`,
-      );
+      const language = requestLanguage(request);
+      const oldMail = codeMail(language, 'email_old', oldCode, user.email);
+      const newMail = codeMail(language, 'email_new', newCode, email);
+      await mailer.send(user.email, oldMail.subject, oldMail.text);
+      await mailer.send(email, newMail.subject, newMail.text);
     } catch (err) {
       request.log.error({ err, target: email }, 'send email change code failed');
       throw new ApiError(502, 'mail_failed', '验证码邮件发送失败，请检查 SMTP 配置或稍后重试');
@@ -694,12 +687,8 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
 
     try {
       const code = await issueCode(ctx.pool, user.id, purpose);
-      const label = '修改登录密码';
-      const delivery = await mailer.send(
-        user.email,
-        `石渠：${label}验证码`,
-        `你的验证码是 ${code}，10 分钟内有效。\n如果不是你本人操作，请忽略这封邮件。`,
-      );
+      const mail = codeMail(requestLanguage(request), 'password', code);
+      const delivery = await mailer.send(user.email, mail.subject, mail.text);
       void writeAudit(ctx.pool, {
         userId: user.id,
         action: 'auth_code_sent',

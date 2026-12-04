@@ -13,6 +13,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { ApiError } from '../lib/http.js';
 import { createMailer } from '../lib/mailer.js';
+import { codeMail, requestLanguage } from '../lib/mail-templates.js';
 import { requireUser } from '../plugins/auth.js';
 import type { AppContext } from '../server.js';
 
@@ -70,11 +71,8 @@ export async function registerPrivateRoutes(app: FastifyInstance, ctx: AppContex
     }
     try {
       const code = await issueCode(ctx.pool, user.id, 'private_password', user.email);
-      await mailer.send(
-        user.email,
-        '石渠：设置私密文件夹密码',
-        `你的验证码是 ${code}，10 分钟内有效。\n验证码用于设置、修改或移除私密文件夹短密码。如果不是你本人操作，请忽略这封邮件。`,
-      );
+      const mail = codeMail(requestLanguage(request), 'private', code);
+      await mailer.send(user.email, mail.subject, mail.text);
     } catch (err) {
       if (err instanceof CodeError) throw new ApiError(429, err.code, err.message);
       request.log.error({ err }, '发送私密文件夹密码验证码失败');

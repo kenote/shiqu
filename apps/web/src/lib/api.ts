@@ -1,4 +1,4 @@
-import { tr } from "../i18n/index.js";
+import { getLanguage, tr } from "../i18n/index.js";
 import { localizeApiError } from "../i18n/errors.js";
 import type {
   AuthenticationResponseJSON,
@@ -233,6 +233,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init,
     headers: {
       accept: 'application/json',
+      'x-shiqu-language': getLanguage(),
       ...(init.body && !(init.body instanceof Blob) ? { 'content-type': 'application/json' } : {}),
       ...init.headers
     }
@@ -402,7 +403,7 @@ export const api = {
   request<{
     removed: number;
     freedBytes: number;
-    failed: Array<{id: string;name: string;message: string;}>;
+    failed: Array<{id: string;name: string;code?: string;message: string;}>;
   }>('/api/v1/trash', { method: 'DELETE' }),
 
   restoreNode: (id: string) =>
@@ -473,7 +474,7 @@ export const api = {
   request<null>(`/api/v1/downloads/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   batchNodes: (action: 'trash' | 'move', ids: string[], parentId?: string | null) =>
-  request<{ok: number;failed: Array<{id: string;message: string;}>;}>('/api/v1/nodes/batch', {
+  request<{ok: number;failed: Array<{id: string;code?: string;message: string;}>;}>('/api/v1/nodes/batch', {
     method: 'POST',
     body: JSON.stringify({ action, ids, parentId: parentId ?? null })
   }),

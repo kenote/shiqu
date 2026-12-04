@@ -133,7 +133,7 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
 
     let removed = 0;
     let freedBytes = 0;
-    const failed: Array<{ id: string; name: string; message: string }> = [];
+    const failed: Array<{ id: string; name: string; code: string; message: string }> = [];
 
     for (const item of items) {
       try {
@@ -141,7 +141,8 @@ export async function registerTreeRoutes(app: FastifyInstance, ctx: AppContext):
         removed += 1;
         freedBytes += result.freedBytes;
       } catch (err) {
-        failed.push({ id: item.id, name: item.name, message: (err as Error).message });
+        const code = typeof (err as { code?: unknown }).code === 'string' ? (err as { code: string }).code : 'failed';
+        failed.push({ id: item.id, name: item.name, code, message: (err as Error).message });
       }
     }
 

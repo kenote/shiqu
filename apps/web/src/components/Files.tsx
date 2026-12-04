@@ -20,6 +20,7 @@ import {
   uploadFingerprint,
   type ResumeRecord } from
 '../lib/upload.js';
+import { localizeApiError } from '../i18n/errors.js';
 import ConfirmModal from './ConfirmModal.js';
 import ContextMenu, { type MenuItem } from './ContextMenu.js';
 import FileBrowser from './FileBrowser.js';
@@ -1288,7 +1289,7 @@ export default function Files({
           batchNodes('move', ids, target).
           then(async (result) => {
             if (result.failed.length > 0) {
-              setError(tr`${result.failed.length} 项移动失败：${result.failed[0]!.message}`);
+              setError(tr`${result.failed.length} 项移动失败：${localizeApiError(result.failed[0]!.code ?? 'failed', 400, result.failed[0]!.message)}`);
             }
             setSelected(new Set());
             await refresh();

@@ -88,7 +88,7 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
       await requirePrivateNode(request, ctx.pool, node);
     }
 
-    const failed: Array<{ id: string; message: string }> = [];
+    const failed: Array<{ id: string; code: string; message: string }> = [];
     let ok = 0;
 
     for (const id of ids) {
@@ -101,7 +101,8 @@ export async function registerNodeRoutes(app: FastifyInstance, ctx: AppContext):
         }
         ok += 1;
       } catch (err) {
-        failed.push({ id, message: (err as Error).message });
+        const code = typeof (err as { code?: unknown }).code === 'string' ? (err as { code: string }).code : 'failed';
+        failed.push({ id, code, message: (err as Error).message });
       }
     }
 

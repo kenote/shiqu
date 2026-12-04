@@ -70,6 +70,7 @@ const EN_ERRORS: Record<string, string> = {
   locked: 'This resource is locked. Retry with the current version.',
   internal: 'Server error. Please try again later.',
   http_error: 'Request failed.',
+  failed: 'Operation failed. Please try again.',
 };
 
 function statusMessage(status: number): string {
