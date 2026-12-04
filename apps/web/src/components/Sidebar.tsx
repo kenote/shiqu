@@ -2,6 +2,7 @@ import { tr } from "../i18n/index.js";
 import type { Me, Quota } from '../lib/api.js';
 import { formatBytes } from '../lib/upload.js';
 import { ActivityIcon, DownloadIcon, FolderIcon, LockIcon, LogoutIcon, SettingsIcon, ShareIcon, TrashIcon } from './icons.js';
+import LanguageSwitcher from './LanguageSwitcher.js';
 import Logo from './Logo.js';
 import ThemeSwitcher from './ThemeSwitcher.js';
 
@@ -73,8 +74,9 @@ export default function Sidebar({
       </nav>
 
       <div className="mt-auto border-t border-slate-200 p-3 dark:border-white/10">
-        <div className="mb-2 flex justify-center">
+        <div className="mb-2 flex flex-wrap items-center justify-center gap-1.5">
           <ThemeSwitcher compact />
+          <LanguageSwitcher compact />
         </div>
         {quota &&
         <div className="mb-3 px-2">
