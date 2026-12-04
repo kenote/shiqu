@@ -48,6 +48,7 @@ export const INLINE_SAFE = new Set([
   'image/avif',
   'video/mp4',
   'video/webm',
+  'video/x-matroska',
   'audio/mpeg',
   'audio/mp4',
   'audio/flac',
