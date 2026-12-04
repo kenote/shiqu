@@ -25,17 +25,33 @@ export default function Preview({
   const [textError, setTextError] = useState<string | null>(null);
   const [mode, setMode] = useState<'rendered' | 'source'>('rendered');
   const [maximized, setMaximized] = useState(() => localStorage.getItem('shiq:preview:maximized') === '1');
+  const [slide, setSlide] = useState<{ from: NodeDto; direction: 1 | -1 } | null>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const slideTimer = useRef<number | null>(null);
 
   const gallery = (images ?? []).filter((item) => (item.mime ?? '').startsWith('image/'));
   const currentIndex = gallery.findIndex((item) => item.id === node.id);
   const canNavigate = currentIndex >= 0 && gallery.length > 1;
 
+  const goToNode = (next: NodeDto, direction: 1 | -1) => {
+    if (!onNavigate || next.id === node.id) return;
+    setSlide({ from: node, direction });
+    if (slideTimer.current !== null) window.clearTimeout(slideTimer.current);
+    slideTimer.current = window.setTimeout(() => setSlide(null), 260);
+    onNavigate(next);
+  };
+
   const navigate = (delta: number) => {
     if (!canNavigate || !onNavigate) return;
     const next = gallery[(currentIndex + delta + gallery.length) % gallery.length];
-    if (next) onNavigate(next);
+    if (next) goToNode(next, delta > 0 ? 1 : -1);
   };
+
+  useEffect(() => {
+    return () => {
+      if (slideTimer.current !== null) window.clearTimeout(slideTimer.current);
+    };
+  }, []);
 
   const toggleMaximized = () => {
     setMaximized((current) => {
@@ -59,12 +75,13 @@ export default function Preview({
       if (!canNavigate || !onNavigate) return;
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
-      const next = gallery[(currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + gallery.length) % gallery.length];
-      if (next) onNavigate(next);
+      const direction = event.key === 'ArrowRight' ? 1 : -1;
+      const next = gallery[(currentIndex + direction + gallery.length) % gallery.length];
+      if (next) goToNode(next, direction);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canNavigate, currentIndex, gallery, onClose, onNavigate]);
+  }, [canNavigate, currentIndex, gallery, goToNode, onClose, onNavigate]);
 
   useEffect(() => {
     if (!isText) return;
@@ -187,11 +204,25 @@ export default function Preview({
                   ‹
                 </button>
               )}
+              {slide && slide.from.id !== node.id && (
+                <img
+                  key={slide.from.id}
+                  src={api.contentUrl(slide.from)}
+                  alt={slide.from.name}
+                  draggable={false}
+                  className={`pointer-events-none absolute inset-0 m-auto max-h-full max-w-full select-none object-contain ${
+                    slide.direction > 0 ? 'shiq-slide-out-left' : 'shiq-slide-out-right'
+                  }`}
+                />
+              )}
               <img
+                key={node.id}
                 src={url}
                 alt={node.name}
                 draggable={false}
-                className="max-h-full max-w-full select-none object-contain"
+                className={`relative max-h-full max-w-full select-none object-contain ${
+                  slide ? (slide.direction > 0 ? 'shiq-slide-in-right' : 'shiq-slide-in-left') : ''
+                }`}
               />
               {canNavigate && (
                 <button

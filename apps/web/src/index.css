@@ -109,3 +109,35 @@
 .md-body input[type='checkbox'] {
   @apply mr-1.5 h-3.5 w-3.5 align-middle accent-sky-500;
 }
+
+
+/* 图片预览轮播滑动 */
+@keyframes shiq-slide-in-right {
+  from { transform: translateX(12%); }
+  to { transform: translateX(0); }
+}
+@keyframes shiq-slide-in-left {
+  from { transform: translateX(-12%); }
+  to { transform: translateX(0); }
+}
+@keyframes shiq-slide-out-left {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(-12%); }
+}
+@keyframes shiq-slide-out-right {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(12%); }
+}
+.shiq-slide-in-right { animation: shiq-slide-in-right 240ms ease-out; }
+.shiq-slide-in-left { animation: shiq-slide-in-left 240ms ease-out; }
+.shiq-slide-out-left { animation: shiq-slide-out-left 240ms ease-out forwards; }
+.shiq-slide-out-right { animation: shiq-slide-out-right 240ms ease-out forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .shiq-slide-in-right,
+  .shiq-slide-in-left,
+  .shiq-slide-out-left,
+  .shiq-slide-out-right {
+    animation: none;
+  }
+}
