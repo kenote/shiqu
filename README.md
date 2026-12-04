@@ -1,249 +1,253 @@
-# 石渠 / Shiqu
+# Shiqu
+
+**English** · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/kenote/shiqu/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kenote/shiqu/actions/workflows/ci.yml) [![Docker](https://github.com/kenote/shiqu/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/kenote/shiqu/actions/workflows/docker.yml)
 
-个人云盘。取自汉代皇家藏书阁「石渠阁」——语义就是"个人收藏的档案库"。
+A personal cloud drive. The name comes from the Han dynasty imperial archive "Shiqu Pavilion" (石渠阁) — literally "a personal archive of collected records".
 
-内容寻址存储 + WebDAV + 离线下载（aria2 / yt-dlp），单用户，自托管。
+Content-addressed storage + WebDAV + offline downloads (aria2 / yt-dlp). Multi-user, self-hosted.
 
-## 状态
+## Status
 
-**M0 完成**：骨架、迁移、`/healthz`、存储自检、compose。
-**M1 完成**：登录会话、分片上传（8MB × 并发 3，IndexedDB 续传、失败自动重试、实时上传速度、暂停/继续/删除、刷新后选中原文件继续）、sha256 去重秒传、
-下载与 `Range`/`206`/`416`/`If-Range`/`ETag`、配额与预留、文件列表与预览。
-**M2a 完成**：目录树与面包屑、新建文件夹、重命名/移动（防环、子树路径整体重写）、
-回收站（软删 / 还原 / 彻底删除 + blob 引用回收）、配额回落。
-**M2b 完成**：分享链接（有效期 / 提取码 / 下载次数 / 撤销）、公开分享页与提取码校验、
-分享中的文件禁止删除、Range 请求不计次。
-**M3a 完成**：WebDAV 只读——OPTIONS / PROPFIND（Depth 0·1，infinity 返回 403）/ GET·HEAD（含 Range）、
-应用专用密码认证（CLI 管理）、rclone 可挂载读取。
-**M3b 完成**：WebDAV 写入——PUT（新建/覆盖）、MKCOL、MOVE、COPY（含 Depth 0 / 递归）、DELETE（进回收站）、
-PROPPATCH（props jsonb）、LOCK/UNLOCK（30 分钟，真执行：未带 token 的写入返回 423）。
-**M4 完成**：离线下载——磁力 / BT / http(s) 直链走 aria2，2 秒轮询同步进度，
-完成后自动导入到指定目录（多文件自动建目录），SSE 推送进度，支持暂停/继续/取消、
-并发上限（全局 3 / 单用户 2）、每日任务数上限、重复链接拦截。
-**M5 完成**：视频站走 yt-dlp（YouTube / B站 / Vimeo 等自动识别，也可显式 `kind: video`），
-支持画质选择（1080p / 720p / 480p / 最高，默认 1080p，用 yt-dlp 的 `-f` 选择器并按 mp4 合流）、
-支持导入站点 cookies（Netscape 格式，AES-256-GCM 加密存库，任务结束即删临时明文），
-ffmpeg 合流；进度同样走 SSE；视频缩略图由 downloader 里的 ffmpeg 抽帧，缓存在 `/data/thumb/<sha>.jpg`，
-网格视图直接显示。**M6 完成**：单用户下载限速（令牌桶，覆盖 Web / 分享 / WebDAV GET）、审计日志（登录、分享、WebDAV 写操作、
-批量操作）、`/metrics` Prometheus 指标、`scripts/backup.sh` 备份、回收站 30 天自动清理、支持一键清空、
-导入重名自动加后缀（`a.txt` → `a (2).txt`）。
+**M0 complete**: skeleton, migrations, `/healthz`, storage self-check, compose.
+**M1 complete**: login sessions, chunked upload (8MB chunks × 3 concurrent, IndexedDB resume, automatic retry on failure, live upload speed, pause/resume/delete, re-select the original file to continue after a refresh), instant upload via sha256 deduplication,
+downloads with `Range`/`206`/`416`/`If-Range`/`ETag`, quotas and reservations, file listing and preview.
+**M2a complete**: directory tree and breadcrumbs, new folder creation, rename/move (cycle prevention, whole-subtree path rewrite),
+trash (soft delete / restore / permanent delete + blob reference reclamation), quota rollback.
+**M2b complete**: share links (expiry / access code / download count / revocation), public share pages with access-code validation,
+files that are being shared cannot be deleted, Range requests are not counted.
+**M3a complete**: read-only WebDAV — OPTIONS / PROPFIND (Depth 0·1, infinity returns 403) / GET·HEAD (including Range),
+app-specific password authentication (managed via CLI), rclone can mount it read-only.
+**M3b complete**: WebDAV writes — PUT (create/overwrite), MKCOL, MOVE, COPY (including Depth 0 / recursive), DELETE (goes to the trash),
+PROPPATCH (props jsonb), LOCK/UNLOCK (30 minutes, genuinely enforced: writes without the token return 423).
+**M4 complete**: offline downloads — magnet / BT / http(s) direct links through aria2, progress synced by 2-second polling,
+completed files imported automatically into the target directory (a directory is created automatically for multi-file torrents), progress pushed over SSE,
+pause/resume/cancel, concurrency limits (3 globally / 2 per user), daily task limit, duplicate-link rejection.
+**M5 complete**: video sites via yt-dlp (YouTube / Bilibili / Vimeo etc. auto-detected, or explicit `kind: video`),
+quality selection (1080p / 720p / 480p / best, default 1080p, using yt-dlp's `-f` selector and muxing into mp4),
+site cookies import (Netscape format, encrypted in the DB with AES-256-GCM, temporary plaintext deleted as soon as the task ends),
+ffmpeg muxing; progress also goes over SSE; video thumbnails are extracted by ffmpeg inside the downloader and cached at `/data/thumb/<sha>.jpg`,
+shown directly in grid view. **M6 complete**: per-user download rate limiting (token bucket, covering Web / share / WebDAV GET), audit logs (login, share, WebDAV writes,
+bulk operations), `/metrics` Prometheus metrics, `scripts/backup.sh` backups, automatic 30-day trash cleanup, one-click empty trash,
+automatic suffix on import name collisions (`a.txt` → `a (2).txt`).
 
-**界面**：预览支持图片 / 视频 / 音频 / PDF / Markdown / 代码，以及 Word（`.docx`）和 Excel（`.xlsx`）在线预览
-**多语言**：界面支持中文 / English 切换（源字符串即键，缺失英文回退中文；API 错误按错误码翻译为英文，常见成功提示和验证邮件也支持英文）
-（浏览器本地解析，原文件不经过服务端转换）；所有者可在设置页「用户管理」里创建用户、生成邀请链接（`/join/<token>`，新用户填邮箱/密码注册并自动登录，默认 50GB、7 天、1 人，可撤销）、改配额、禁用/启用、重置密码、彻底删除（会清理文件、blob 引用、分享、密钥与临时文件）；侧栏「私密文件」独立区域：可设置 4–8 位数字短密码（设置/修改/移除需邮箱验证码；进入时解锁、离开私密目录立即锁定、30 分钟后自动锁定，WebDAV 不暴露），不可分享、有分享链接的条目要先撤销才能移入，移入私密文件不需要先解锁，移出/查看私密内容仍需短密码；移出即恢复普通文件；分享支持文件与文件夹（目录可在线浏览、单文件下载、整包 zip 下载）；支持在线解压 `.zip`（保留目录结构、拦截 `..`/绝对路径，同目录重名自动加序号，默认上限 2000 个文件 / 4GB）和打包下载（多选 / 单个目录流式打 zip，不占配额）；设置页可以改登录邮箱和密码；登录页「忘记密码」通过邮箱验证码重置（需要配置 SMTP，未配置时由所有者重置），重置后所有已有会话失效。**改邮箱**：配置了 SMTP 时向原邮箱和新邮箱各发一个验证码，两个都通过才生效，不需要密码；
-未配置 SMTP 时用当前密码。**改密码**：配置了 SMTP 时用发送到当前邮箱的验证码，未配置时用当前密码；
-密码要求 ≥8 位、同时含字母和数字、不能有连续字符（如 123、abc），输入框可切换明文并显示强度。改密保留当前会话、踢掉其他设备。
-**通行密钥**：设置页可添加 / 删除 Passkey（WebAuthn，指纹 / Touch ID / 安全密钥），登录页可免密登录；
-私钥只在设备上，服务端只存公钥，默认按访问域名推导 RP ID（可用 `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGIN` 覆盖）。支持浅色 / 深色 / 跟随系统三套主题（设置页和侧边栏都能切，首屏无闪白），
-离线任务按「进行中 / 已完成」分组，已结束的任务可以删除记录；
-文件管理支持多选（复选框 / Ctrl·⌘ 点选 / 列表全选），批量移动与批量移到回收站；
-「设置」页集中了 WebDAV 连接信息、应用专用密码的生成/吊销、最近 50 条个人审计日志；系统所有者在侧栏有独立的「活动日志」入口（按用户/操作筛选、分页，并可按用户/操作/截止时间清理日志）。
+**UI**: previews cover images / video / audio / PDF / Markdown / code, plus in-browser preview of Word (`.docx`) and Excel (`.xlsx`)
+(parsed locally; the original file never goes through server-side conversion).
+**Internationalization**: the UI can switch between Chinese / English (source strings are the keys; missing English falls back to Chinese; API errors are translated to English by error code; common success messages and verification emails also support English).
+The owner can create users in Settings → "User Management", generate invite links (`/join/<token>`; the new user registers with email/password and is logged in automatically; defaults are 50GB, 7 days, 1 person; revocable), change quotas, disable/enable, reset passwords, and permanently delete users (which cleans up files, blob references, shares, keys, and temporary files); the sidebar has a separate "Private files" area: a 4–8 digit numeric PIN can be set (setting/changing/removing it requires an email verification code; unlock on entry, immediate re-lock when leaving the private directory, auto-lock after 30 minutes; not exposed over WebDAV), private items cannot be shared, and items that have share links must have those links revoked before they can be moved in; moving items into private files does not require unlocking first, but moving them out or viewing private content still requires the PIN; moving out restores a normal file; sharing supports files and folders (directories can be browsed online, single files downloaded, or the whole folder downloaded as a zip); online extraction of `.zip` archives is supported (directory structure preserved, `..`/absolute paths blocked, name collisions in the same directory get an automatic index suffix; default limit 2000 files / 4GB) along with bundle downloads (multi-select / a single directory streamed into a zip, not counted against quota); the settings page lets you change your login email and password; "Forgot password" on the login page resets via an email verification code (requires SMTP to be configured; when it is not, the owner resets it), and all existing sessions are invalidated after a reset. **Changing email**: with SMTP configured, a verification code is sent to both the old and the new address and the change takes effect only when both pass; no password is needed;
+without SMTP, the current password is used. **Changing password**: with SMTP configured, a verification code sent to the current email is used; otherwise the current password is used;
+passwords must be ≥8 characters, contain both letters and digits, and have no sequential characters (such as 123, abc); the input can toggle plaintext and shows strength. Changing the password keeps the current session and signs out other devices.
+**Passkeys**: a Passkey can be added/deleted in settings (WebAuthn — fingerprint / Touch ID / security key), and the login page supports passwordless sign-in;
+the private key stays on the device and the server stores only the public key; the RP ID is derived from the access domain by default (overridable with `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGIN`). Three themes are supported: light / dark / follow system (switchable from both the settings page and the sidebar, with no white flash on first paint),
+offline tasks are grouped by "in progress / completed", and finished tasks' records can be deleted;
+file management supports multi-select (checkboxes / Ctrl·⌘ click / select all in the list), bulk move and bulk move to trash;
+the "Settings" page gathers WebDAV connection info, app-password generation/revocation, and the 50 most recent personal audit log entries; the system owner has a separate "Activity log" entry in the sidebar (filter by user/action, paginated, and logs can be purged by user/action/cutoff time).
 
-**预览**：图片 / 视频（ArtPlayer，支持倍速、画中画、网页全屏）/ 音频 / PDF / 纯文本 / Markdown
-（渲染与源码切换，GFM 表格与任务列表，内容经 DOMPurify 清洗后才插入 DOM）。
+**Preview**: images / video (ArtPlayer, with speed control, picture-in-picture, page fullscreen) / audio / PDF / plain text / Markdown
+(rendered/source toggle, GFM tables and task lists, content sanitized with DOMPurify before being inserted into the DOM).
 
-## 部署
+## Deployment
 
-线上地址：**https://shiqu.example.com**（Caddy + Let's Encrypt，阶段 B）。
-部署到服务器：
+Live site: **https://shiqu.example.com** (Caddy + Let's Encrypt, phase B).
+Deploying to a server:
 
 ```bash
 ./scripts/deploy-server.sh your-server
 ```
 
-细节见 [docs/server-deploy.md](docs/server-deploy.md)。
+See [docs/server-deploy.md](docs/server-deploy.md) for details.
 
-## 容器镜像
+## Container images
 
-推送到 `main`、推送 `v*` tag 或手动触发时，GitHub Actions 自动构建并推送到 GHCR：
+On pushes to `main`, pushes of `v*` tags, or manual triggers, GitHub Actions builds and pushes to GHCR automatically:
 
 ```bash
 docker pull ghcr.io/kenote/shiqu-api:latest
 docker pull ghcr.io/kenote/shiqu-downloader:latest
 ```
 
-也提供 `sha-<commit>`、分支名和 `v1.2.3` / `1.2` 等 tag（`v*` tag 时）。镜像默认仅 `linux/amd64`；数据库可用 `postgres:17`。
+Tags such as `sha-<commit>`, branch names, and `v1.2.3` / `1.2` (for `v*` tags) are also provided. Images are `linux/amd64` only by default; `postgres:17` can be used for the database.
 
-首次发布后，如果仓库是 public，建议在 GitHub 的两个 package 设置里把可见性改成 Public，否则拉取需要 `docker login ghcr.io`。
+After the first release, if the repository is public, it is recommended to set visibility to Public in both GitHub package settings; otherwise pulling requires `docker login ghcr.io`.
 
-用 GHCR 镜像部署时，在服务器 `.env` 设置：
+When deploying with GHCR images, set the following in the server's `.env`:
 
 ```bash
 SHIQ_API_IMAGE=ghcr.io/kenote/shiqu-api:latest
 SHIQ_DOWNLOADER_IMAGE=ghcr.io/kenote/shiqu-downloader:latest
 ```
 
-然后走 `--pull` 模式，不在服务器上构建：
+Then use `--pull` mode so nothing is built on the server:
 
 ```bash
 ./scripts/deploy-server.sh your-server --pull
 ```
 
-本地 compose 同样支持这两个环境变量；默认仍使用本地 `build`。
+The local compose setup supports the same two environment variables; it still uses local `build` by default.
 
-## 快速开始
+## Quick start
 
 ```bash
-cp .env.example .env      # 改掉 change-me，并设好 SHIQ_ADMIN_EMAIL / SHIQ_ADMIN_PASSWORD
+cp .env.example .env      # replace change-me, and set SHIQ_ADMIN_EMAIL / SHIQ_ADMIN_PASSWORD
 docker compose up -d --build
-open http://localhost:8080          # 局域网用 http://<内网IP>:8080
-curl -s localhost:8080/healthz      # 自检：db、存储可写、磁盘水位
+open http://localhost:8080          # on a LAN use http://<LAN IP>:8080
+curl -s localhost:8080/healthz      # self-check: db, storage writable, disk headroom
 ```
 
-首次启动会用 `SHIQ_ADMIN_*` 建管理员；之后改密：
+The first start creates the admin from `SHIQ_ADMIN_*`; to change the password later:
 
 ```bash
-pnpm --filter @shiqu/api user passwd --email you@example.com --password '新密码'
+pnpm --filter @shiqu/api user passwd --email you@example.com --password 'new-password'
 ```
 
-阶段 A 没有 TLS 和反代，**只在内网/VPN 里开**。公开访问前先看开发文档附录。
+Phase A has no TLS or reverse proxy; **run it only on a LAN/VPN**. Read the appendix of the development doc before exposing it publicly.
 
-## 本地开发
+## Local development
 
 ```bash
 pnpm install
-pnpm build:libs                     # core/shared 先出 dist，api 依赖它
+pnpm build:libs                     # build dist for core/shared first; api depends on it
 
-# 起一个测试库
+# start a test database
 docker run -d --name shiqu-pg -e POSTGRES_PASSWORD=test -e POSTGRES_USER=shiqu \
   -e POSTGRES_DB=shiqu -p 127.0.0.1:5432:5432 postgres:17
 
-pnpm --filter @shiqu/api dev        # tsx watch，启动时自检 + 自动迁移
-pnpm dev:web                        # Vite :5173，代理 /api 到 :8080
+pnpm --filter @shiqu/api dev        # tsx watch; self-check + auto-migrate on startup
+pnpm dev:web                        # Vite :5173, proxies /api to :8080
 ```
 
-常用：
+Common commands:
 
 ```bash
-pnpm doctor     # 打印配置、磁盘、rename 自检、库延迟、迁移数
-pnpm migrate    # 只跑迁移
-pnpm gc         # 手动清 staging 孤儿
-pnpm typecheck  # 全仓类型检查（会先构建 libs）
-./scripts/smoke.sh        # M1：登录/断点续传/秒传/Range/配额，30 项
-./scripts/smoke-tree.sh   # M2a：目录/移动/防环/回收站/配额回落，25 项
-./scripts/smoke-share.sh  # M2b：分享/提取码/次数/撤销/过期/删除保护，24 项
-./scripts/smoke-webdav.sh       # M3a：WebDAV 认证/PROPFIND/GET/Range，21 项
-./scripts/smoke-webdav-write.sh # M3b：WebDAV 写入/复制/移动/锁，27 项
-./scripts/smoke-downloads.sh    # M4：离线下载/SSRF/并发/SSE，10 项
-./scripts/smoke-m5.sh           # M5：yt-dlp 下载/入库/缩略图，7 项
-./scripts/smoke-cookies.sh      # M5b：cookies 格式/加密存储/删除，7 项
+pnpm doctor     # print config, disk, rename self-check, DB latency, migration count
+pnpm migrate    # run migrations only
+pnpm gc         # manually clean up orphaned staging entries
+pnpm typecheck  # repo-wide type check (builds libs first)
+./scripts/smoke.sh        # M1: login/resumable upload/instant upload/Range/quota, 30 items
+./scripts/smoke-tree.sh   # M2a: directories/move/cycle prevention/trash/quota rollback, 25 items
+./scripts/smoke-share.sh  # M2b: share/access code/count/revocation/expiry/deletion protection, 24 items
+./scripts/smoke-webdav.sh       # M3a: WebDAV auth/PROPFIND/GET/Range, 21 items
+./scripts/smoke-webdav-write.sh # M3b: WebDAV write/copy/move/lock, 27 items
+./scripts/smoke-downloads.sh    # M4: offline downloads/SSRF/concurrency/SSE, 10 items
+./scripts/smoke-m5.sh           # M5: yt-dlp download/import/thumbnails, 7 items
+./scripts/smoke-cookies.sh      # M5b: cookies format/encrypted storage/deletion, 7 items
 ```
 
-## WebDAV（阶段 A）
+## WebDAV (phase A)
 
-WebDAV 用**应用专用密码**，不是登录密码（客户端会明文存本地）。
+WebDAV uses an **app-specific password**, not your login password (clients store it in plaintext locally).
 
 ```bash
 docker exec shiqu-api node apps/api/dist/cli.js apppass create --email you@example.com --label rclone
-# 输出里 SECRET= 后面那串就是密码，只显示一次
+# the string after SECRET= in the output is the password; it is shown only once
 
 rclone lsd :webdav: \
-  --webdav-url http://<内网IP>:8080/dav \
+  --webdav-url http://<LAN IP>:8080/dav \
   --webdav-vendor other \
   --webdav-user you@example.com \
-  --webdav-pass "$(rclone obscure '刚才的密码')"
+  --webdav-pass "$(rclone obscure 'the password from above')"
 ```
 
-已支持读写：`OPTIONS GET HEAD PROPFIND PUT MKCOL DELETE MOVE COPY PROPPATCH LOCK UNLOCK`。
+Read and write are supported: `OPTIONS GET HEAD PROPFIND PUT MKCOL DELETE MOVE COPY PROPPATCH LOCK UNLOCK`.
 
-几个行为约定：
+A few behavioral conventions:
 
-- `DELETE` 一律进回收站（集合递归），不是物理删除
-- `MOVE`/`COPY` 的 `Destination` 必须同源且在 `/dav` 下，跨站直接 502
-- 覆盖写入 = 换 blob：新内容入账、旧 blob 引用减一，节点路径不变
-- `LOCK` 是真执行：锁住后不带 `If: (<token>)` 的 PUT/DELETE/MOVE 返回 423，30 分钟自动过期
-- Windows 资源管理器的 50MB 上限与明文 Basic 限制仍然存在，等上 TLS 后再验收
+- `DELETE` always goes to the trash (collections recursively); it is not a physical delete
+- The `Destination` of `MOVE`/`COPY` must be same-origin and under `/dav`; cross-site requests get a 502 directly
+- Overwriting = swapping blobs: new content is recorded, the old blob's reference count is decremented, and the node path stays the same
+- `LOCK` is genuinely enforced: once locked, PUT/DELETE/MOVE without `If: (<token>)` return 423; locks expire automatically after 30 minutes
+- Windows Explorer's 50MB limit and the plaintext Basic limitation still apply; acceptance will be done once TLS is in place
 
-## 升级下载器工具
+## Upgrading downloader tools
 
-「设置 → 下载器工具」可以直接升级 aria2 / ffmpeg / yt-dlp，也能看当前版本。
+"Settings → Downloader tools" can upgrade aria2 / ffmpeg / yt-dlp directly and show the current versions.
 
-- **yt-dlp** 装在 `/data/tools/py`（持久卷）并通过 `PYTHONPATH` 优先加载，升级后立即生效，
-  容器重建也不会回退
-- **aria2 / ffmpeg** 走 `apt-get --only-upgrade`，升级后需要重启 downloader 容器
-- 镜像里的版本由 `docker/downloader.Dockerfile` 的 `ARG YTDLP_VERSION` 决定，
-  重新构建会把工具拉回镜像版本（`/data/tools/py` 里的新版仍会覆盖它）
+- **yt-dlp** is installed in `/data/tools/py` (persistent volume) and loaded first via `PYTHONPATH`; upgrades take effect immediately,
+  and a container rebuild does not roll it back
+- **aria2 / ffmpeg** go through `apt-get --only-upgrade`; the downloader container must be restarted after an upgrade
+- The version in the image is determined by `ARG YTDLP_VERSION` in `docker/downloader.Dockerfile`;
+  rebuilding pulls the tools back to the image version (the newer version in `/data/tools/py` still overrides it)
 
-## 运维
+## Operations
 
 ```bash
-# 备份：pg_dump + drive 卷打包（默认写到 ./backups/<时间戳>）
+# backup: pg_dump + pack the drive volume (writes to ./backups/<timestamp> by default)
 ./scripts/backup.sh
 
-# 指标（可选 token，见 .env 的 METRICS_TOKEN）
+# metrics (optional token, see METRICS_TOKEN in .env)
 curl -s localhost:8080/metrics
 
-# 限速：单用户字节/秒，0 = 不限
+# rate limit: bytes/second per user, 0 = unlimited
 DOWNLOAD_LIMIT_BPS=1048576
 
-# 审计：最近 50 条（登录 / 分享 / WebDAV 写 / 批量操作）
+# audit: 50 most recent entries (login / share / WebDAV writes / bulk operations)
 curl -s -b cookie localhost:8080/api/v1/audit?limit=50
 ```
 
-恢复顺序：先 restore 数据库，再解包 drive —— blobs 只增不改，多出来的孤儿会被 GC 收走。
+Restore order: restore the database first, then unpack the drive — blobs are append-only and never modified, and the extra orphans will be collected by GC.
 
-## 离线下载
+## Offline downloads
 
-`ARIA2_RPC_SECRET` 由 `.env` 提供，api 与 downloader 共用。aria2 的 6800 端口**不 publish**，
-只在 `shiqu_backend` 内网可达，且 RPC 调用带 `token:`。注意 aria2 必须 `--rpc-listen-all=true`
-（`false` 时只监听 127.0.0.1，api 容器连不上）。
+`ARIA2_RPC_SECRET` comes from `.env` and is shared by api and downloader. aria2's port 6800 is **not published**;
+it is reachable only inside the `shiqu_backend` network, and RPC calls carry `token:`. Note that aria2 must use `--rpc-listen-all=true`
+(with `false` it only listens on 127.0.0.1 and the api container cannot connect).
 
-出网策略在 `scripts/egress.sh`：只放行公网与 backend 网段。应用层还会拒绝内网地址
-（含 DNS 解析后落在私网的情况）。
+The egress policy lives in `scripts/egress.sh`: only public networks and the backend subnet are allowed. The application layer also rejects internal addresses
+(including cases where DNS resolution lands on a private network).
 
-视频站由 downloader 里的 `control.py` 驱动 yt-dlp（端口 6900，同样只在 backend 内网，
-带 `INTERNAL_TOKEN`）。需要登录的站点在「设置 → 站点 Cookies」上传 `cookies.txt`；
-文件加密存库，创建任务时解密到 `staging/cookies/<taskId>.txt`（0600），任务结束即删。
-加密密钥用 `COOKIE_SECRET`（缺省回退 `APP_SECRET`）。
+Video sites are driven by `control.py` in the downloader, which wraps yt-dlp (port 6900, also backend-internal only,
+with `INTERNAL_TOKEN`). For sites that require login, upload `cookies.txt` in "Settings → Site cookies";
+the file is stored encrypted in the DB and decrypted to `staging/cookies/<taskId>.txt` (0600) when a task is created, then deleted as soon as the task ends.
+The encryption key is `COOKIE_SECRET` (falling back to `APP_SECRET` when unset).
 
-## 已拍板
+## Decisions
 
-| 议题 | 决定 |
+| Topic | Decision |
 |---|---|
-| 做种 | 不做种，下完即停，`import()` 只走 `rename` |
-| 域名 / Caddy | 阶段 A 暂不启用，内网 `http://<ip>:8080` 直连 |
-| 并发 | 单实例；SSE、锁、限流都在进程内/PG |
-| 磁盘预留 | 不做种不占双份；BT 按 1.2×、视频合流按 2.2× |
-| 上传校验 | 服务端流式算 sha256（客户端传的值只用于比对，不信任） |
+| Seeding | No seeding; stop as soon as the download finishes; `import()` only ever uses `rename` |
+| Domain / Caddy | Not enabled in phase A; direct LAN access via `http://<ip>:8080` |
+| Concurrency | Single instance; SSE, locks, and rate limiting all live in-process/PG |
+| Disk reservation | No seeding means no double storage; BT reserves 1.2×, video muxing 2.2× |
+| Upload verification | The server computes sha256 while streaming (the value sent by the client is used only for comparison, never trusted) |
 
-## 布局
+## Layout
 
 ```text
 shiqu/
 ├── apps/
-│   ├── api/          # Fastify：/healthz + 静态托管（/dav 在 M3）
+│   ├── api/          # Fastify: /healthz + static hosting (/dav in M3)
 │   └── web/          # React + Vite + Tailwind
 ├── packages/
 │   ├── core/         # config / db / migrate / StorageDriver / GC
-│   └── shared/       # 契约类型
-├── migrations/       # 0001_init.sql 起
+│   └── shared/       # contract types
+├── migrations/       # starting at 0001_init.sql
 ├── docker/           # api.Dockerfile / downloader.Dockerfile
-├── scripts/          # egress.sh（出网策略）、downloader 入口
+├── scripts/          # egress.sh (egress policy), downloader entrypoint
 ├── compose.yaml
 └── docs/
 ```
 
-约束：WebDAV 层不得直接 `import 'node:fs'`，只能经 `packages/core`；只有 core 知道 `blobs/`、`staging/` 路径。
+Constraint: the WebDAV layer must not `import 'node:fs'` directly; it may only go through `packages/core`; only core knows the `blobs/` and `staging/` paths.
 
-存储约定：
+Storage conventions:
 
-- 路径是物化路径 `/a/b/c`，移动靠一次带前缀的 `UPDATE` 整体重写
-- 软删只打 `trashed_at` + `trash_root`，路径保留；唯一索引带 `where trashed_at is null`，所以删掉后能再传同名文件
-- 彻底删除先提交事务、再删 blob 文件：崩了只会留孤儿文件（GC 可收），反过来会丢数据
+- Paths are materialized paths `/a/b/c`; a move rewrites the whole subtree with a single prefix-based `UPDATE`
+- Soft delete only sets `trashed_at` + `trash_root` and keeps the path; the unique index carries `where trashed_at is null`, so a file with the same name can be uploaded again after deletion
+- Permanent deletion commits the transaction first, then deletes the blob files: a crash can only leave orphan files (collectable by GC), whereas the reverse order would lose data
 
-## 文档
+## Documentation
 
-- [开发文档 v0.3](docs/个人云盘-开发文档-v0.3.md) —— 唯一规格
-- [v0.2 技术评审](docs/个人云盘-v0.2-技术评审.md) —— 问题清单与修订依据
+- [Documentation index](docs/README.md) — all guides in English and Chinese
+- [Development doc v0.3](docs/development-v0.3.md) — the single source of truth
+- [v0.2 technical review](docs/technical-review-v0.2.md) — the issue list and the rationale for the revisions
 
 ## License
 
 Copyright (C) 2026 shiqu contributors
 
-本项目采用 **GNU Affero General Public License v3.0 (AGPL-3.0-only)** 授权，完整条款见 [LICENSE](LICENSE)。
+This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0-only)**; see [LICENSE](LICENSE) for the full terms.
 
-- 可以自由使用、修改、自托管和分发
-- 如果修改后通过网络向用户提供服务，需要按 AGPL 向这些用户提供对应源码
-- AGPL 不允许把修改后的代码闭源分发；如有闭源商业需求，需要另行获得授权
+- You may freely use, modify, self-host, and distribute it
+- If you modify it and offer it to users over a network, you must provide those users with the corresponding source code under the AGPL
+- The AGPL does not allow distributing modified code as closed source; for closed-source commercial needs, a separate license must be obtained
