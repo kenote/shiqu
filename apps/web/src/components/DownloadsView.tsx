@@ -222,7 +222,11 @@ export default function DownloadsView() {
                     {task.status === 'running' && (
                       <>
                         {waitingMetadata ? (
-                          <> · 正在从 DHT / Tracker 寻找节点…</>
+                          <>
+                            {' · '}正在从 DHT / Tracker 寻找节点
+                            {task.connections > 0 ? `（已连接 ${task.connections}）` : ''}
+                            {task.seeders > 0 ? ` · ${task.seeders} 个做种` : ''}
+                          </>
                         ) : (
                           <>
                             {' · '}
@@ -230,6 +234,8 @@ export default function DownloadsView() {
                             {task.totalBytes ? ` / ${formatBytes(task.totalBytes)}` : ''}
                             {' · '}
                             {formatSpeed(task.speedBps)}
+                            {task.connections > 0 ? ` · ${task.connections} 节点` : ''}
+                            {task.seeders > 0 ? ` · ${task.seeders} 做种` : ''}
                             {' · ETA '}
                             {formatEta(task.etaSeconds)}
                           </>

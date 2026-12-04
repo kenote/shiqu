@@ -119,6 +119,8 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void } {
     const total = Number(status.totalLength) || 0;
     const done = Number(status.completedLength) || 0;
     const speed = Number(status.downloadSpeed) || 0;
+    const connections = Number(status.connections) || 0;
+    const seeders = Number(status.numSeeders) || 0;
     const eta = speed > 0 && total > done ? Math.ceil((total - done) / speed) : null;
 
     // 磁力链接如果拿不到 metadata，totalLength 会一直是 0，任务会永远“下载中”。
@@ -154,6 +156,8 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void } {
       totalBytes: total > 0 ? total : null,
       doneBytes: done,
       speedBps: speed,
+      connections,
+      seeders,
       etaSeconds: eta,
       progress: total > 0 ? Math.min(1, done / total) : 0,
     });

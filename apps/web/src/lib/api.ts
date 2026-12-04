@@ -167,6 +167,8 @@ export interface DownloadTask {
   totalBytes: number | null;
   doneBytes: number;
   speedBps: number;
+  connections: number;
+  seeders: number;
   etaSeconds: number | null;
   reservedBytes: number;
   aria2Gid: string | null;

@@ -27,6 +27,8 @@ export interface DownloadTaskDto {
   totalBytes: number | null;
   doneBytes: number;
   speedBps: number;
+  connections: number;
+  seeders: number;
   etaSeconds: number | null;
   reservedBytes: number;
   aria2Gid: string | null;
@@ -47,6 +49,8 @@ interface TaskRow {
   total_bytes: string | null;
   done_bytes: string;
   speed_bps: string;
+  connections: number;
+  seeders: number;
   eta_seconds: number | null;
   reserved_bytes: string;
   aria2_gid: string | null;
@@ -59,7 +63,7 @@ interface TaskRow {
 }
 
 const COLUMNS = `id, kind, source, engine, status, progress, total_bytes, done_bytes, speed_bps,
-  eta_seconds, reserved_bytes, aria2_gid, quality, target_parent, staging_dir, error, created_at, finished_at`;
+  connections, seeders, eta_seconds, reserved_bytes, aria2_gid, quality, target_parent, staging_dir, error, created_at, finished_at`;
 
 function toDto(row: TaskRow): DownloadTaskDto {
   return {
@@ -72,6 +76,8 @@ function toDto(row: TaskRow): DownloadTaskDto {
     totalBytes: row.total_bytes === null ? null : Number(row.total_bytes),
     doneBytes: Number(row.done_bytes),
     speedBps: Number(row.speed_bps),
+    connections: Number(row.connections),
+    seeders: Number(row.seeders),
     etaSeconds: row.eta_seconds,
     reservedBytes: Number(row.reserved_bytes),
     aria2Gid: row.aria2_gid,
@@ -163,6 +169,8 @@ export async function updateTask(
     totalBytes: number | null;
     doneBytes: number;
     speedBps: number;
+    connections: number;
+    seeders: number;
     etaSeconds: number | null;
     reservedBytes: number;
     aria2Gid: string | null;
@@ -178,6 +186,8 @@ export async function updateTask(
     totalBytes: 'total_bytes',
     doneBytes: 'done_bytes',
     speedBps: 'speed_bps',
+    connections: 'connections',
+    seeders: 'seeders',
     etaSeconds: 'eta_seconds',
     reservedBytes: 'reserved_bytes',
     aria2Gid: 'aria2_gid',
