@@ -10,11 +10,13 @@ export default function FolderPicker({
   excludeId,
   onPick,
   onClose,
+  rootLabel = '根目录',
 }: {
   startAt: string | null;
   excludeId: string;
   onPick: (parentId: string | null) => void;
   onClose: () => void;
+  rootLabel?: string;
 }) {
   const [stack, setStack] = useState<NodeDto[]>([]);
   const [folders, setFolders] = useState<NodeDto[]>([]);
@@ -46,7 +48,7 @@ export default function FolderPicker({
           onClick={goRoot}
           className="rounded-md border border-slate-200 dark:border-white/10 px-2 py-1 hover:bg-slate-900/5 dark:hover:bg-white/5"
         >
-          根目录
+          {rootLabel}
         </button>
         {stack.length > 0 && (
           <>

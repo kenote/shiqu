@@ -1208,7 +1208,8 @@ export default function Files({
 
       {modal?.kind === 'move' && (
         <FolderPicker
-          startAt={null}
+          startAt={view === 'private' ? privateRootId : null}
+          rootLabel={view === 'private' ? '私密文件' : '根目录'}
           excludeId={modal.node.id}
           onPick={(target) => void act(() => api.moveNode(modal.node.id, target)).catch(() => {})}
           onClose={() => setModal(null)}
@@ -1268,7 +1269,8 @@ export default function Files({
 
       {modal?.kind === 'batchMove' && (
         <FolderPicker
-          startAt={null}
+          startAt={view === 'private' ? privateRootId : null}
+          rootLabel={view === 'private' ? '私密文件' : '根目录'}
           excludeId=""
           onPick={(target) => {
             const ids = [...selected];
