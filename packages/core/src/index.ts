@@ -90,7 +90,7 @@ export {
   type ExtractErrorCode,
   type ExtractResult,
 } from './services/extract.js';
-export { writeAudit, listAudit, listAuditAll, type AuditEntry, type AuditRow, type AdminAuditRow, type AdminAuditQuery } from './services/audit.js';
+export { writeAudit, listAudit, listAuditAll, deleteAuditLogs, type AuditEntry, type AuditRow, type AdminAuditRow, type AdminAuditQuery, type AdminAuditDeleteQuery } from './services/audit.js';
 export { guessMime, INLINE_SAFE } from './services/mime.js';
 export { importStagedFile, ImportError, type ImportInput, type ImportResult, type ImportErrorCode } from './services/import.js';
 export {

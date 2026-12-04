@@ -509,6 +509,12 @@ export const api = {
     );
   },
 
+  adminAuditDelete: (params: { userId?: string; action?: string; before?: string } = {}) =>
+    request<{ deleted: number }>('/api/v1/admin/audit', {
+      method: 'DELETE',
+      body: JSON.stringify(params),
+    }),
+
   listPasskeys: () => request<{items: PasskeyItem[];}>('/api/v1/auth/passkeys'),
 
   passkeyRegisterOptions: () =>

@@ -43,4 +43,5 @@ export const ACTION_LABELS: Record<string, string> = {
   rename: tr('重命名'),
   folder_create: tr('新建文件夹'),
   restore: tr('恢复文件'),
+  audit_cleanup: tr('清理活动日志'),
 };

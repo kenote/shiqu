@@ -130,3 +130,31 @@ export async function listAuditAll(
     })),
   };
 }
+
+
+export interface AdminAuditDeleteQuery {
+  userId?: string | null;
+  action?: string | null;
+  before?: Date | null;
+}
+
+/** 删除匹配的审计日志，返回删除条数；无条件时清空全部。 */
+export async function deleteAuditLogs(pool: Pool, query: AdminAuditDeleteQuery = {}): Promise<number> {
+  const values: unknown[] = [];
+  const where: string[] = [];
+  if (query.userId) {
+    values.push(query.userId);
+    where.push(`user_id = $${values.length}::uuid`);
+  }
+  if (query.action) {
+    values.push(query.action);
+    where.push(`action = $${values.length}`);
+  }
+  if (query.before) {
+    values.push(query.before);
+    where.push(`at < $${values.length}`);
+  }
+  const clause = where.length > 0 ? `where ${where.join(' and ')}` : '';
+  const { rowCount } = await pool.query(`delete from audit_log ${clause}`, values);
+  return rowCount ?? 0;
+}

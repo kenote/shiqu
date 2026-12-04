@@ -1,6 +1,7 @@
 import {
   createInvite,
   createUser,
+  deleteAuditLogs,
   deleteUserData,
   findUserByEmail,
   findUserById,
@@ -103,6 +104,38 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
       offset: Number.isFinite(offset) ? offset : 0,
     });
     return { ...result, limit: Math.min(Math.max(Number.isFinite(limit) ? limit : 50, 1), 200), offset: Math.max(Number.isFinite(offset) ? offset : 0, 0) };
+  });
+
+  app.delete('/api/v1/admin/audit', async (request) => {
+    const owner = await requireOwner(request);
+    const body = request.body as
+      | { userId?: unknown; action?: unknown; before?: unknown }
+      | undefined;
+    const userId =
+      typeof body?.userId === 'string' && body.userId ? assertUuid(body.userId, 'userId') : null;
+    const action =
+      typeof body?.action === 'string' && body.action && /^[a-z0-9_]{1,64}$/.test(body.action)
+        ? body.action
+        : null;
+    let before: Date | null = null;
+    if (typeof body?.before === 'string' && body.before.trim()) {
+      const parsed = new Date(body.before);
+      if (Number.isNaN(parsed.getTime())) {
+        throw new ApiError(400, 'bad_request', '截止时间格式不正确');
+      }
+      before = parsed;
+    }
+    const deleted = await deleteAuditLogs(ctx.pool, { userId, action, before });
+    if (deleted > 0) {
+      void writeAudit(ctx.pool, {
+        userId: owner.id,
+        action: 'audit_cleanup',
+        target: `删除 ${deleted} 条日志`,
+        scope: 'admin',
+        ip: request.ip,
+      });
+    }
+    return { deleted };
   });
 
   app.post('/api/v1/admin/users', async (request, reply) => {
