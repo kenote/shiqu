@@ -43,6 +43,8 @@ export interface AppConfig {
   /** 离线下载并发上限 */
   downloadGlobalLimit: number;
   downloadUserLimit: number;
+  /** 磁力任务等待元数据的上限（秒） */
+  downloadMetadataTimeoutSeconds: number;
   /** 分享提取码的 pepper */
   appSecret: string;
   /** 反代后面才开：让 Fastify 读 X-Forwarded-For */
@@ -142,6 +144,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     trashRetentionDays: readInt(env, 'TRASH_RETENTION_DAYS', 30, { min: 1, max: 3650 }),
     downloadGlobalLimit: readInt(env, 'DOWNLOAD_GLOBAL_LIMIT', 3, { min: 1, max: 20 }),
     downloadUserLimit: readInt(env, 'DOWNLOAD_USER_LIMIT', 2, { min: 1, max: 20 }),
+    downloadMetadataTimeoutSeconds: readInt(env, 'DOWNLOAD_METADATA_TIMEOUT_SECONDS', 180, {
+      min: 10,
+      max: 86400,
+    }),
     appSecret: env.APP_SECRET?.trim() || 'shiqu-dev-secret-change-me',
     smtpHost: env.SMTP_HOST?.trim() || undefined,
     smtpPort: readInt(env, 'SMTP_PORT', 587, { min: 1, max: 65535 }),

@@ -14,6 +14,8 @@ export interface Aria2Status {
   errorMessage?: string;
   files?: Aria2File[];
   dir?: string;
+  connections?: string;
+  numSeeders?: string;
   bittorrent?: { info?: { name?: string } };
 }
 
@@ -68,7 +70,19 @@ export class Aria2Client {
   tellStatus(gid: string): Promise<Aria2Status> {
     return this.call<Aria2Status>('aria2.tellStatus', [
       gid,
-      ['gid', 'status', 'totalLength', 'completedLength', 'downloadSpeed', 'errorMessage', 'files', 'dir', 'bittorrent'],
+      [
+        'gid',
+        'status',
+        'totalLength',
+        'completedLength',
+        'downloadSpeed',
+        'connections',
+        'numSeeders',
+        'errorMessage',
+        'files',
+        'dir',
+        'bittorrent',
+      ],
     ]);
   }
 

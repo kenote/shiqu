@@ -16,9 +16,11 @@ import { YtdlpClient } from './ytdlp.js';
 interface ActiveTask {
   id: string;
   user_id: string;
+  kind: string;
   source: string;
   engine: string;
   status: string;
+  created_at: Date;
   aria2_gid: string | null;
   target_parent: string | null;
   staging_dir: string | null;
@@ -118,6 +120,35 @@ export function startDownloadManager(ctx: AppContext): { stop: () => void } {
     const done = Number(status.completedLength) || 0;
     const speed = Number(status.downloadSpeed) || 0;
     const eta = speed > 0 && total > done ? Math.ceil((total - done) / speed) : null;
+
+    // 磁力链接如果拿不到 metadata，totalLength 会一直是 0，任务会永远“下载中”。
+    // 给一个明确上限，避免死链/无节点的种子无限占着任务和配额。
+    const waitingMetadata =
+      task.kind === 'magnet' &&
+      total === 0 &&
+      done === 0 &&
+      !status.bittorrent?.info?.name &&
+      (status.status === 'active' || status.status === 'waiting') &&
+      task.status !== 'paused';
+    const metadataAgeMs = Date.now() - new Date(task.created_at).getTime();
+    if (
+      waitingMetadata &&
+      metadataAgeMs > ctx.config.downloadMetadataTimeoutSeconds * 1000
+    ) {
+      const timeoutSeconds = ctx.config.downloadMetadataTimeoutSeconds;
+      const timeoutLabel =
+        timeoutSeconds >= 120 ? `${Math.round(timeoutSeconds / 60)} 分钟` : `${timeoutSeconds} 秒`;
+      await aria2.remove(task.aria2_gid).catch(() => {});
+      await aria2.removeResult(task.aria2_gid).catch(() => {});
+      await cleanupTaskStaging(task.staging_dir ?? '');
+      await updateTask(ctx.pool, task.id, {
+        status: 'failed',
+        error: `磁力元数据获取超时（${timeoutLabel}）：没有找到可用节点（DHT/Tracker）。请确认磁力链接有效，或换一个带 tracker 的链接后重试。`,
+        reservedBytes: 0,
+        finishedAt: new Date(),
+      });
+      return;
+    }
 
     await updateTask(ctx.pool, task.id, {
       totalBytes: total > 0 ? total : null,

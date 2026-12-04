@@ -203,6 +203,11 @@ export default function DownloadsView() {
 
         {visible.map((task) => {
           const percent = Math.min(100, Math.round(task.progress * 100));
+          const waitingMetadata =
+            task.kind === 'magnet' &&
+            task.status === 'running' &&
+            task.totalBytes === null &&
+            task.doneBytes === 0;
           return (
             <div key={task.id} className="mb-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-ink-900/50 px-4 py-3">
               <div className="flex items-center justify-between gap-3">
@@ -211,16 +216,24 @@ export default function DownloadsView() {
                     {task.source.startsWith('magnet:') ? '磁力任务' : task.source}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    <span className={STATUS_CLASS[task.status]}>{STATUS_TEXT[task.status]}</span>
+                    <span className={STATUS_CLASS[task.status]}>
+                      {waitingMetadata ? '获取磁力元数据' : STATUS_TEXT[task.status]}
+                    </span>
                     {task.status === 'running' && (
                       <>
-                        {' · '}
-                        {formatBytes(task.doneBytes)}
-                        {task.totalBytes ? ` / ${formatBytes(task.totalBytes)}` : ''}
-                        {' · '}
-                        {formatSpeed(task.speedBps)}
-                        {' · ETA '}
-                        {formatEta(task.etaSeconds)}
+                        {waitingMetadata ? (
+                          <> · 正在从 DHT / Tracker 寻找节点…</>
+                        ) : (
+                          <>
+                            {' · '}
+                            {formatBytes(task.doneBytes)}
+                            {task.totalBytes ? ` / ${formatBytes(task.totalBytes)}` : ''}
+                            {' · '}
+                            {formatSpeed(task.speedBps)}
+                            {' · ETA '}
+                            {formatEta(task.etaSeconds)}
+                          </>
+                        )}
                       </>
                     )}
                     {task.status === 'done' && ` · ${formatBytes(task.doneBytes)}`}
